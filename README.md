@@ -1,175 +1,322 @@
 # Mon dashboard
 
-Dashboard modulaire et auto-hébergé : supervision des machines (CPU, RAM, réseau, GPU, SMART, mises à jour), conteneurs Docker de toutes les machines, activité Plex et Jellyfin, torrents qBittorrent (avec ajout), calendriers CalDAV (Nextcloud, Infomaniak) et Home Assistant, météo, cours de bourse et cryptos, flux FreshRSS et favoris avec statut en ligne / hors ligne.
+**Un tableau de bord auto-hébergé pour tout ton homelab, configurable entièrement depuis le navigateur.**
 
-Tout se configure depuis l'interface : onglets, widgets (glisser-déposer, largeur), intégrations et favoris. Aucun fichier YAML à éditer.
+Machines, conteneurs Docker, médias, réseau, sauvegardes, domotique, actualités, agenda : tout est réuni sur une seule page, réparti en onglets et en widgets que tu places à la souris. Aucun fichier YAML à éditer : onglets, widgets, intégrations, favoris et thème se règlent dans l'interface.
 
----
+![Accueil de Mon dashboard en thème sombre](docs/images/accueil-sombre.png)
 
-## 1. Tester sur ton PC
-
-### Option A : Docker (recommandé)
-
-```bash
-cd homedash
-docker compose up -d --build
-```
-
-Ouvre ensuite **http://localhost:3080**.
-
-### Option B : Node.js (version 20 ou plus)
-
-```bash
-cd homedash
-npm install
-DEMO=1 npm start
-```
-
-### Premier lancement
-
-1. Crée le compte administrateur (8 caractères minimum pour le mot de passe).
-2. Avec `DEMO=1`, quatre onglets de démonstration sont créés (Accueil, Serveurs, Docker, Médias). Ils sont branchés sur une intégration « Démo » qui produit des données fictives.
-3. Les favoris de démo pointent vers des adresses d'exemple (192.168.1.10, etc.) : remplace-les par les tiennes dans la configuration du widget.
-
-**Repartir de zéro :** `docker compose down -v` (Docker) ou supprime le dossier `data/` (Node). Sans `DEMO=1`, la base démarre avec un seul onglet vide.
+<p align="center">
+  <a href="#-installation">Installation</a> ·
+  <a href="#-fonctionnalités">Fonctionnalités</a> ·
+  <a href="#-les-widgets">Widgets</a> ·
+  <a href="#-lagent-mon-dashboard">Agent</a> ·
+  <a href="#-intégrations">Intégrations</a> ·
+  <a href="#-sécurité">Sécurité</a>
+</p>
 
 ---
 
-## 2. Utilisation
+## ✨ Fonctionnalités
 
-| Action | Où |
-|---|---|
-| Ajouter, renommer ou supprimer un onglet | **✎ Modifier**, puis « ＋ Onglet », ou le ✎ sur l'onglet actif |
-| Réordonner les onglets | Mode Modifier : glisser un onglet sur un autre |
-| Ajouter un widget | Mode Modifier : « ＋ Ajouter un widget » |
-| Déplacer un widget | Mode Modifier : glisser la poignée ⠿ n'importe où dans la grille (les blocs se réorganisent automatiquement). Pour l'envoyer dans un autre onglet : ⚙ → Onglet |
-| Taille d'un widget | Mode Modifier : tirer un bord ou un coin du bloc, ou utiliser les sélecteurs de largeur (2/12 à 12/12) et de hauteur. « Auto » = hauteur adaptée au contenu |
-| Calendrier | Boutons « Liste » / « Mois » en haut du widget ; en vue mensuelle, ▲ ▼ changent de mois, ● revient à aujourd'hui, un clic sur un jour affiche ses événements |
-| Notes Markdown | Widget « Notes (Markdown) » : ✎ pour écrire (Ctrl+S enregistre, Échap annule), onglet Aperçu ; les cases `- [ ]` se cochent directement dans la note |
-| Hauteur d'un widget | Mode Modifier : sélecteur (Auto, 150 à 800 px) ou tirer la barre en bas du widget ; valeur libre dans ⚙. Le contenu défile si la hauteur est fixée. |
-| Démarrer / arrêter / redémarrer un conteneur | Widget Docker, boutons ▶ ■ ↻ (admin connecté, source « Agent Mon dashboard » avec actions autorisées) |
-| Configurer un widget | ⚙ (sources, options, favoris…) |
-| Connexions aux serveurs | **⚙ Paramètres → Intégrations** (avec bouton « Tester la connexion ») |
-| Consultation sans connexion | ⚙ Paramètres → Général (lecture seule ; les actions restent réservées à l'admin) |
-
-**Icônes des favoris :** indique un nom du dépôt [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (`plex`, `jellyfin`, `home-assistant`…), une URL d'image ou un emoji. Si l'icône est introuvable, l'initiale s'affiche à la place. Le bouton ● d'un lien permet de tester une autre URL que celle du lien (par exemple l'IP interne d'un service publié via NPM), ou de désactiver le test.
+- **20 widgets** : machines, Docker, Plex / Jellyfin, torrents, AdGuard Home, Nginx Proxy Manager, Uptime Kuma, sauvegardes, Home Assistant, lecteur RSS, calendrier, météo, cours de bourse, recherche… ([liste complète](#-les-widgets))
+- **Un agent léger** pour chaque machine Linux : CPU, RAM, GPU Nvidia, SMART réel, mises à jour apt / Unraid / images Docker, pilotage des conteneurs. Installation en une commande, depuis l'interface.
+- **Pilotage** : démarrer / arrêter un conteneur, allumer une lumière, mettre AdGuard en pause, désactiver un hôte proxy, lancer une sauvegarde, ajouter un torrent.
+- **Mise en page à la souris** : onglets avec icônes, grille de 12 colonnes, glisser-déposer, redimensionnement, hauteur automatique, widgets ancrés.
+- **Thèmes** : 10 thèmes sombres et clairs, mode automatique, couleur d'accent et CSS personnalisés, titre et favicon de la page au choix.
+- **Pensé pour le téléphone** : affichage en une colonne, onglets en icônes, onglets masquables, largeur de bascule réglable.
+- **Sécurisé** : compte administrateur, secrets chiffrés (AES-256-GCM), les jetons ne quittent jamais le serveur, consultation publique en lecture seule si tu le souhaites.
+- **Mode démo** (`DEMO=1`) : sept onglets remplis de données fictives pour tout essayer sans rien brancher.
 
 ---
 
-## 3. Brancher tes vraies machines : l'agent Mon dashboard
+## 🖼️ Aperçu
 
-Chaque machine Linux (Debian, Unraid…) reçoit un petit conteneur **mondashboard-agent** (image `ghcr.io/ankister/mondashboard-agent:latest`, code dans le dossier `agent/`). Il remplace Glances et le socket-proxy :
+### Serveurs
 
-- CPU, RAM, réseau, charge, températures ;
-- GPU Nvidia (utilisation, VRAM, encodeur/décodeur) ;
-- **SMART réel** (`smartctl` : verdict, secteurs réalloués/en attente, usure NVMe), sans réveiller les disques en veille. Un disque qui ne répond plus est signalé ;
-- volumes de stockage (array Unraid, cache, disques) ;
-- **mises à jour** : paquets apt (Debian, avec les correctifs de sécurité repérés), Unraid OS et plugins, **images Docker obsolètes** ;
-- **démarrer / arrêter / redémarrer** les conteneurs.
+L'état de chaque machine : processeur, mémoire, GPU, réseau, charge, températures, disques SMART (avec alertes et acquittement), mises à jour système et images Docker à mettre à jour. À droite, une page de statut Uptime Kuma.
 
-### Installation (tout se fait dans l'interface)
+![Onglet Serveurs](docs/images/serveurs.png)
 
-1. ⚙ Paramètres → Intégrations → ＋ → **Agent Mon dashboard**.
-2. Choisis le mode :
-   - **pull** (réseau local) : Mon dashboard interroge l'agent. Indique l'URL `http://IP-de-la-machine:9123`.
-   - **push** (machine distante, hors de ton réseau local) : l'agent envoie ses données à Mon dashboard toutes les 10 s. Rien à ouvrir chez la machine, mais elle doit joindre Mon dashboard (en HTTPS via NPM).
-3. Enregistre : l'assistant d'installation s'ouvre. Indique l'adresse de Mon dashboard **vue depuis la machine** (jamais `localhost`) et coche « GPU Nvidia » si la machine en a une.
-4. Copie la commande et lance-la en SSH sur la machine :
-   ```bash
-   curl -fsSL "http://IP-HOMEDASH:3080/api/agent/install/CODE" | sh        # Unraid (root)
-   curl -fsSL "http://IP-HOMEDASH:3080/api/agent/install/CODE" | sudo sh   # Debian
-   ```
-   Le script télécharge l'image, démarre le conteneur `mondashboard-agent` (il remplace une installation précédente, y compris l'ancien `homedash-agent`) et enregistre le `docker-compose.yml` dans `/mnt/user/appdata/mondashboard-agent` (Unraid) ou `/opt/mondashboard-agent` (Debian). Le code expire au bout d'une heure.
+### Docker
 
-   Tu préfères gérer l'agent dans une stack (Dockhand, Compose Manager…) ? Déplie « Installation manuelle » dans l'assistant : le `docker-compose.yml` affiché est complet (image, jeton, options, GPU) et se colle tel quel. Pour mettre l'agent à jour ensuite, il suffit de mettre la stack à jour.
-5. « Tester la connexion », puis ajoute des widgets « Machine » et « Conteneurs Docker » avec cette source.
+Tous les conteneurs de toutes les machines dans un seul tableau : filtre, tri, état, images à mettre à jour (avec « Tout mettre à jour »), démarrage, arrêt et redémarrage.
 
-### Sécurité de l'agent
+![Onglet Docker](docs/images/docker.png)
 
-- Il tourne en `--privileged` avec la racine de l'hôte montée **en lecture seule** et le socket Docker (nécessaire pour SMART et le pilotage des conteneurs).
-- Chaque requête est signée en HMAC-SHA256 avec un jeton propre à la machine et horodatée (±90 s, donc garde les horloges à l'heure). Sans le jeton, l'agent ne répond rien d'autre que `/health`.
-- Pour interdire le pilotage des conteneurs sur une machine : décoche l'option dans l'intégration, ou ajoute `-e HD_ALLOW_DOCKER_ACTIONS=0` au conteneur.
-- En mode pull, le port 9123 ne doit être ouvert que sur le LAN.
+### Réseau
 
-### Home Assistant (HAOS)
+AdGuard Home (requêtes, blocages, domaines bloqués, pause de la protection), Nginx Proxy Manager (hôtes, certificats qui expirent, erreurs nginx, activation en un clic), sauvegardes Backrest et rest-server, Uptime Kuma en version compacte.
 
-HAOS ne permet pas d'installer un conteneur libre : utilise l'intégration **Home Assistant** (jeton longue durée). Elle remonte CPU/RAM via « System Monitor » et les mises à jour `update.*`.
+![Onglet Réseau](docs/images/reseau.png)
 
-### Glances (optionnel)
+### Maison
 
-L'intégration Glances reste disponible si tu as déjà Glances quelque part, mais elle n'est plus nécessaire.
+Les entités Home Assistant en tuiles ou en liste : lumières avec variateur, prises, thermostat, volets, serrures, scènes, capteurs et personnes.
 
-### Services
+![Onglet Maison](docs/images/maison.png)
 
-| Service | Où trouver l'accès |
-|---|---|
-| **Plex** | X-Plex-Token : dans Plex Web, ⋯ → Infos → « Afficher le XML ». Le jeton est à la fin de l'URL. |
-| **Jellyfin** | Tableau de bord → Clés API → ＋ |
-| **qBittorrentVPN** | Identifiants de la WebUI (port 8080 par défaut chez binhex) |
-| **FreshRSS** | Configuration → Authentification → autoriser l'API ; puis Profil → « Mot de passe API » |
-| **Nextcloud (CalDAV)** | Adresse de ton Nextcloud (`https://cloud.exemple.fr`) et un **mot de passe d'application** (Paramètres → Sécurité). Tous tes calendriers sont trouvés automatiquement, avec leurs couleurs ; tu peux n'en garder que certains. |
-| **Infomaniak (CalDAV)** | Adresse CalDAV indiquée dans les paramètres du calendrier, et ton mot de passe. Le mode « .ics » marche aussi avec un lien d'abonnement. |
-| **Home Assistant** | Profil → Sécurité → Jeton d'accès longue durée ; ajoute l'intégration « System Monitor » pour CPU et RAM |
-| **Météo** | Open-Meteo, sans clé. Recherche la ville dans la configuration du widget. |
-| **Cours (bourse, or, crypto)** | Graphique d'une action, d'un indice, de l'or ou d'une crypto via l'API publique de graphiques de Yahoo Finance (sans clé, non officielle). « Rechercher » trouve le symbole : `AAPL`, `MC.PA`, `^FCHI`, `GC=F`, `BTC-EUR`… |
-| **Home Assistant (entités)** | Même jeton que ci-dessus. Dans le widget, « Ajouter des entités » liste tes lumières, prises, thermostats, volets, capteurs… à afficher en tuiles ou en liste et à piloter. |
-| **AdGuard Home** | URL de l'interface web et les identifiants de connexion. Statistiques DNS, classements, pause / désactivation de la protection. |
-| **Nginx Proxy Manager** | URL de l'interface d'administration (port 81) et un compte NPM sans double authentification. Hôtes proxy, certificats qui expirent, activation / désactivation. |
-| **Backrest** | URL (port 9898) et, si l'authentification est activée, un utilisateur. État des plans, historique, prochaine exécution, lancement manuel. |
-| **rest-server (restic)** | URL, un utilisateur du `.htpasswd` et les dépôts à suivre. Nombre de snapshots, taille, sauvegarde en cours ; l'heure de la dernière sauvegarde est déduite de l'apparition des snapshots. |
-| **Uptime Kuma** | URL d'Uptime Kuma et l'identifiant (slug) d'une page de statut publiée (Pages de statut → nouvelle page, ajoute tes sondes). Sans mot de passe. Coche « Afficher l'expiration des certificats » dans la page pour les voir aussi. |
-| **Disponibilité** | Sans intégration : liste d'adresses web ou `hôte:port` vérifiées en tâche de fond (historique 24 h et 90 jours dans `data/uptime.json`, expiration des certificats HTTPS). |
-| **Recherche** | Sans intégration : DuckDuckGo, Google, Bing, Qwant, Ecosia, Brave, Startpage, SearXNG ou adresse personnalisée ; suggestions, favoris correspondants, touche « / ». |
+### Lecture
 
-Une fois les vraies intégrations en place, supprime les intégrations « Démo » dans ⚙ Paramètres → Intégrations.
+Un vrai lecteur FreshRSS intégré : catégories, flux, non lus, favoris, recherche, raccourcis clavier, lecture de l'article dans la page et partage vers Mastodon, Bluesky, Threads ou X.
+
+![Onglet Lecture](docs/images/lecture.png)
+
+### Médias
+
+Ce qui est en cours de lecture sur Plex et Jellyfin, et les torrents qBittorrent, avec ajout d'un lien magnet ou d'un fichier `.torrent`.
+
+![Onglet Médias](docs/images/medias.png)
+
+### Recherche
+
+Barre de recherche avec DuckDuckGo, Google, Bing, Qwant, Ecosia, Brave, Startpage, SearXNG ou un moteur personnalisé. Elle propose aussi tes favoris correspondants ; la touche `/` place le curseur dedans.
+
+![Barre de recherche](docs/images/recherche.png)
+
+### Sur téléphone
+
+![Mon dashboard sur téléphone](docs/images/mobile.png)
+
+### Thème clair
+
+![Accueil en thème clair](docs/images/accueil-clair.png)
 
 ---
 
-## 4. Déploiement sur un serveur Unraid
+## 🧩 Les widgets
 
-Copie le dossier sur le serveur, puis :
+| Widget | Ce qu'il affiche | Source |
+|---|---|---|
+| **Favoris** | Liens classés par groupes, en tuiles ou en liste, avec icône et statut en ligne / hors ligne | — |
+| **Recherche** | Barre de recherche multi-moteurs avec suggestions | — |
+| **Barre de titre** | Titre de section avec icône, sous-titre, trait | — |
+| **Notes (Markdown)** | Bloc-notes avec aperçu et cases à cocher | — |
+| **Météo** | Conditions actuelles, heure par heure, prévisions sur plusieurs jours ; présentations normale, compacte, bandeau, mini | Open-Meteo, sans clé |
+| **Cours (bourse, or, crypto)** | Graphique d'une action, d'un indice, de l'or ou d'une crypto ; présentations complète, compacte, bandeau, mini | Yahoo Finance, sans clé |
+| **Calendrier** | Vue liste ou mois, plusieurs calendriers avec leurs couleurs | CalDAV (Nextcloud, Infomaniak…), `.ics`, Home Assistant |
+| **Machine** | CPU, RAM, GPU, réseau, charge, températures, disques SMART, mises à jour | Agent Mon dashboard, Glances, Home Assistant |
+| **Conteneurs Docker** | Conteneurs de plusieurs machines, mises à jour d'images, actions | Agent Mon dashboard, Docker socket-proxy |
+| **Disponibilité des services** | Sondes HTTP ou `hôte:port`, historique 24 h / 90 jours, certificats HTTPS | — |
+| **Uptime Kuma** | Une page de statut Uptime Kuma, en version complète ou compacte | Uptime Kuma |
+| **AdGuard Home (DNS)** | Requêtes, blocages, graphique, classements, pause / désactivation ; version compacte | AdGuard Home |
+| **Nginx Proxy Manager** | Hôtes proxy, redirections, flux, certificats, erreurs, activation ; liste défilante | Nginx Proxy Manager |
+| **Sauvegardes** | État, historique, volume protégé, retards, lancement manuel | Backrest, rest-server (restic) |
+| **Home Assistant (entités)** | Entités pilotables en tuiles ou en liste | Home Assistant |
+| **Activité Plex / Jellyfin** | Lectures en cours, progression, transcodage | Plex, Jellyfin |
+| **Torrents** | Téléchargements, débits, ajout de torrents | qBittorrent |
+| **Flux RSS** | Derniers articles, non lus | FreshRSS, flux RSS / Atom |
+| **Lecteur RSS (FreshRSS)** | Lecteur complet avec partage sur les réseaux sociaux | FreshRSS |
+| **Umami** | Visiteurs, vues et visiteurs en ligne de tes sites | Umami |
 
-```bash
-docker compose -f docker-compose.unraid.yml up -d --build
-```
+Ajoute un widget en mode **✎ Modifier** → « ＋ Ajouter un widget » :
 
-Données dans `/mnt/user/appdata/homedash`. Expose-le via NPM en HTTPS si tu veux y accéder de l'extérieur.
+![Ajouter un widget](docs/images/ajout-widget.png)
 
-### Images prêtes à l'emploi (ghcr.io)
+---
 
-À chaque mise à jour de la branche `main`, GitHub Actions construit et publie :
+## 🚀 Installation
+
+### Avec les images prêtes à l'emploi (recommandé)
+
+Les images sont construites par GitHub Actions et publiées sur ghcr.io à chaque mise à jour :
 
 - `ghcr.io/ankister/mondashboard:latest`
 - `ghcr.io/ankister/mondashboard-agent:latest`
 
-`docker-compose.example.yml` les utilise directement : rien à construire, et les outils de mise à jour (Dockhand, Portainer, Watchtower…) détectent les nouvelles versions.
+Chaque release (tag `v1.0.0`…) publie aussi une image à son numéro de version (`1.0.0`), pour amd64 et arm64.
+
+`docker-compose.yml` :
+
+```yaml
+services:
+  mondashboard:
+    image: ghcr.io/ankister/mondashboard:latest
+    container_name: mondashboard
+    restart: unless-stopped
+    ports:
+      - "3080:3080"
+    environment:
+      - TZ=Europe/Paris
+      - PUID=1000          # Unraid : 99
+      - PGID=1000          # Unraid : 100
+      # - DEMO=1           # crée des onglets de démonstration au premier lancement
+    volumes:
+      - ./data:/data       # Unraid : /mnt/user/appdata/mondashboard:/data
+```
+
+```bash
+docker compose up -d
+```
+
+Ouvre **http://IP-DU-SERVEUR:3080** et crée le compte administrateur (mot de passe de 8 caractères minimum).
+
+Les outils de mise à jour (Dockhand, Portainer, Watchtower, Compose Manager…) détectent les nouvelles versions de l'image. `docker-compose.example.yml` montre un déploiement complet avec l'agent de la même machine.
+
+### Essayer en local
+
+```bash
+git clone https://github.com/ankister/mondashboard.git
+cd mondashboard
+docker compose up -d --build        # construit l'image, démarre en mode démo
+```
+
+ou, avec Node.js 20 ou plus :
+
+```bash
+npm install
+DEMO=1 npm start
+```
+
+Puis **http://localhost:3080**.
+
+### Le mode démo
+
+Avec `DEMO=1`, le premier lancement crée sept onglets (Accueil, Serveurs, Docker, Réseau, Maison, Lecture, Médias) branchés sur une intégration « Démo » qui produit des données fictives. Les favoris pointent vers des adresses d'exemple (192.168.1.10…) à remplacer par les tiennes. Une fois tes vraies intégrations en place, supprime l'intégration « Démo » dans ⚙ Paramètres → Intégrations.
+
+`DEMO=1` n'agit que sur une base vide. Pour repartir de zéro : `docker compose down -v` ou supprime le dossier `data/`.
+
+### Variables d'environnement
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `PORT` | Port d'écoute | `3080` |
+| `TZ` | Fuseau horaire | — |
+| `PUID` / `PGID` | Propriétaire du dossier `/data` | `1000` / `1000` |
+| `DEMO` | `1` = contenu de démonstration au premier lancement | — |
+| `SECRET_KEY` | Clé de chiffrement des secrets (sinon générée dans `data/.secret_key`) | — |
+| `TRUST_PROXY` | Proxys de confiance pour l'adresse IP des visiteurs | réseaux locaux |
+| `HD_AGENT_IMAGE` | Image proposée par l'installateur de l'agent | `ghcr.io/ankister/mondashboard-agent:latest` |
 
 ### Droits sur le dossier de données
 
-Le conteneur démarre en root uniquement le temps d'attribuer le dossier `/data` à l'utilisateur `PUID:PGID` (1000:1000 par défaut), puis lance l'application sans privilèges. Sur Unraid, mets `PUID=99` et `PGID=100`. N'utilise pas l'option `user:` du compose, sinon cette correction automatique ne peut pas se faire.
+Le conteneur démarre en root uniquement le temps d'attribuer `/data` à `PUID:PGID`, puis lance l'application sans privilèges. N'utilise pas l'option `user:` du compose, sinon cette correction automatique ne peut pas se faire.
 
-## 5. Sécurité
+### Accès depuis l'extérieur
 
-- Mot de passe admin haché (scrypt), session par cookie HttpOnly / SameSite=Strict, blocage de 5 minutes après 5 échecs.
-- Jetons et mots de passe des intégrations chiffrés en AES-256-GCM. La clé est dans `data/.secret_key`, ou dans la variable `SECRET_KEY`. **Sauvegarde-la avec `config.json`** : sans elle, les secrets sont illisibles.
-- Le navigateur ne voit jamais les jetons : c'est le serveur Mon dashboard qui interroge les services.
-- Les actions (ajout de torrent, start/stop) exigent d'être connecté en admin, même si la consultation publique est activée.
+Publie Mon dashboard derrière un proxy inverse en HTTPS (Nginx Proxy Manager, Caddy, Traefik…). La session utilise un cookie `SameSite=Strict`.
 
-## 6. Limites connues
+---
 
-- **Mises à jour apt** : calculées à partir des listes que Debian rafraîchit chaque jour (`apt-daily`). Les dépôts backports sont ignorés, et les listes compressées en lz4 (Ubuntu) ne sont pas lues.
-- **Mises à jour Unraid** : déduites des fichiers de vérification de plugins d'Unraid (`/tmp/plugins`), donc seulement après une vérification faite par Unraid. À considérer comme indicatif.
-- **Images Docker** : comparaison du digest local et du digest du registre toutes les 6 h. Les images construites localement ne sont pas vérifiées.
+## 🖱️ Utilisation
+
+Passe en mode **✎ Modifier** (en haut à droite) pour réorganiser la page :
+
+![Mode modification](docs/images/modifier.png)
+
+| Action | Comment |
+|---|---|
+| Ajouter, renommer, supprimer un onglet | « ＋ Onglet », ou ✎ sur l'onglet actif (nom, icône, masquage sur téléphone) |
+| Réordonner les onglets | Glisser un onglet sur un autre |
+| Disposition de l'onglet | « Compact » (les widgets remontent) ou « Libre » (ils restent où tu les poses) |
+| Déplacer un widget | Glisser la poignée ⠿ ; pour l'envoyer dans un autre onglet : ⚙ → Onglet |
+| Taille d'un widget | Tirer un bord ou un coin, ou les sélecteurs de largeur (2/12 à 12/12) et de hauteur. « Auto » suit le contenu |
+| Configurer un widget | ⚙ sur le widget : sources, options, présentation, favoris… |
+| Connexions aux services | ⚙ Paramètres → Intégrations, avec « Tester la connexion » |
+
+**Icônes** : pour les favoris, indique un nom du dépôt [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (`plex`, `jellyfin`, `home-assistant`…), une URL d'image ou un emoji. Les onglets et barres de titre utilisent les icônes [Lucide](https://lucide.dev). Le bouton ● d'un favori teste une autre adresse que celle du lien (par exemple l'IP interne d'un service publié via un proxy), ou désactive le test.
+
+### Paramètres
+
+![Paramètres : intégrations classées par catégorie](docs/images/integrations.png)
+
+- **Intégrations** : classées par catégorie, avec le logo de chaque service.
+- **Apparence** : mode clair / sombre / automatique, 6 thèmes sombres et 4 clairs, couleur d'accent, CSS personnalisé.
+- **Général** : nom de la page (« Mon dashboard » par défaut), favicon (icône au choix ou image envoyée), largeur en dessous de laquelle l'écran est traité comme un téléphone (760 px par défaut), noms des onglets sur téléphone, consultation sans connexion.
+
+![Paramètres : apparence](docs/images/apparence.png)
+
+---
+
+## 🛰️ L'agent Mon dashboard
+
+Chaque machine Linux (Debian, Ubuntu, Unraid…) reçoit un petit conteneur **mondashboard-agent** (code dans `agent/`). Il remonte :
+
+- CPU, RAM, réseau, charge, températures ;
+- GPU Nvidia (utilisation, VRAM, encodeur / décodeur) ;
+- **SMART réel** (`smartctl` : verdict, secteurs réalloués ou en attente, usure NVMe), sans réveiller les disques en veille ; un disque qui ne répond plus est signalé ;
+- volumes de stockage (array Unraid, cache, disques) ;
+- **mises à jour** : paquets apt (avec les correctifs de sécurité), Unraid OS et plugins, **images Docker obsolètes** ;
+- **démarrer / arrêter / redémarrer** les conteneurs (si tu l'autorises).
+
+### Installation
+
+1. ⚙ Paramètres → Intégrations → ＋ → **Agent Mon dashboard**.
+2. Choisis le mode :
+   - **pull** (réseau local) : Mon dashboard interroge l'agent sur `http://IP-de-la-machine:9123` ;
+   - **push** (machine distante) : l'agent envoie ses données toutes les 10 s. Rien à ouvrir côté machine, mais elle doit joindre Mon dashboard (en HTTPS).
+3. Enregistre : l'assistant d'installation s'ouvre. Indique l'adresse de Mon dashboard **vue depuis la machine** (jamais `localhost`) et coche « GPU Nvidia » si besoin.
+4. Lance la commande affichée en SSH sur la machine :
+   ```bash
+   curl -fsSL "http://IP-MONDASHBOARD:3080/api/agent/install/CODE" | sh        # Unraid (root)
+   curl -fsSL "http://IP-MONDASHBOARD:3080/api/agent/install/CODE" | sudo sh   # Debian / Ubuntu
+   ```
+   Le script télécharge l'image, démarre le conteneur `mondashboard-agent` (en remplaçant une installation précédente) et enregistre son `docker-compose.yml` dans `/mnt/user/appdata/mondashboard-agent` (Unraid) ou `/opt/mondashboard-agent`. Le code expire au bout d'une heure.
+5. « Tester la connexion », puis ajoute des widgets « Machine » et « Conteneurs Docker » avec cette source.
+
+Tu préfères une stack (Dockhand, Compose Manager, Portainer…) ? Déplie « Installation manuelle » dans l'assistant : le `docker-compose.yml` affiché est complet (image, jeton, options, GPU) et se colle tel quel. L'agent se met ensuite à jour avec la stack.
+
+### Sécurité de l'agent
+
+- Il tourne en `--privileged`, avec la racine de l'hôte montée **en lecture seule** et le socket Docker (nécessaires pour SMART et le pilotage des conteneurs).
+- Chaque requête est signée en HMAC-SHA256 avec un jeton propre à la machine et horodatée (±90 s : garde les horloges à l'heure). Sans le jeton, l'agent ne répond qu'à `/health`.
+- Le pilotage des conteneurs (`HD_ALLOW_DOCKER_ACTIONS`) et les mises à jour système (`HD_ALLOW_SYSTEM_UPDATES`) se règlent dans l'intégration.
+- En mode pull, n'ouvre le port 9123 que sur le réseau local.
+
+**Home Assistant OS** n'accepte pas de conteneur libre : utilise l'intégration Home Assistant (CPU et RAM via « System Monitor », mises à jour `update.*`). **Glances** reste disponible si tu l'utilises déjà.
+
+---
+
+## 🔌 Intégrations
+
+| Service | Ce qu'il faut |
+|---|---|
+| **Agent Mon dashboard** | Voir [ci-dessus](#-lagent-mon-dashboard) |
+| **Plex** | X-Plex-Token : dans Plex Web, ⋯ → Infos → « Afficher le XML », le jeton est à la fin de l'URL |
+| **Jellyfin** | Tableau de bord → Clés API → ＋ |
+| **qBittorrent** | Identifiants de la WebUI |
+| **FreshRSS** | Configuration → Authentification → autoriser l'API, puis Profil → « Mot de passe API » |
+| **Calendrier CalDAV** | Adresse du serveur (Nextcloud, Infomaniak…) et un mot de passe d'application ; les calendriers sont trouvés automatiquement. Un lien `.ics` fonctionne aussi |
+| **Home Assistant** | Profil → Sécurité → Jeton d'accès longue durée |
+| **AdGuard Home** | URL de l'interface et identifiants |
+| **Nginx Proxy Manager** | URL de l'administration (port 81) et un compte **sans double authentification** (crée un utilisateur dédié) |
+| **Uptime Kuma** | URL et identifiant (slug) d'une page de statut publiée ; aucun mot de passe |
+| **Backrest** | URL (port 9898) et un utilisateur si l'authentification est activée |
+| **rest-server (restic)** | URL, un utilisateur du `.htpasswd` et les dépôts à suivre |
+| **Umami** | URL et identifiants, ou une clé API |
+| **Mastodon, Bluesky, Threads, X** | Pour partager les articles du lecteur RSS : jeton ou mot de passe d'application de ton compte |
+| **Glances**, **Docker socket-proxy** | Alternatives à l'agent si tu les utilises déjà |
+
+Météo (Open-Meteo), cours (Yahoo Finance), disponibilité et recherche ne demandent aucune intégration.
+
+---
+
+## 🔒 Sécurité
+
+- Mot de passe administrateur haché (scrypt), session par cookie HttpOnly / SameSite=Strict, blocage de 5 minutes après 5 échecs.
+- Jetons et mots de passe des intégrations chiffrés en AES-256-GCM. La clé est dans `data/.secret_key` (ou `SECRET_KEY`) : **sauvegarde-la avec `config.json`**, sans elle les secrets sont illisibles.
+- Le navigateur ne voit jamais les jetons : c'est le serveur qui interroge les services.
+- Toutes les actions (conteneurs, entités, torrents, proxy, sauvegardes…) exigent d'être connecté en administrateur, même quand la consultation publique est activée.
+
+## ⚠️ Limites connues
+
+- **Mises à jour apt** : calculées à partir des listes que Debian rafraîchit chaque jour (`apt-daily`). Les backports et les listes compressées en lz4 (Ubuntu) sont ignorés.
+- **Mises à jour Unraid** : déduites des vérifications faites par Unraid lui-même ; indicatif.
+- **Images Docker** : digest local comparé à celui du registre toutes les 6 h ; les images construites localement ne sont pas vérifiées.
 - **Mode push** : une action sur un conteneur est exécutée au prochain contact de l'agent (jusqu'à 10 s).
 - **Rafraîchissement** : interrogation périodique (intervalle réglable par widget), pas de WebSocket.
-- **Icônes** : chargées depuis le CDN jsDelivr, donc il faut un accès Internet.
+- **Icônes des favoris** : chargées depuis le CDN jsDelivr, un accès Internet est nécessaire.
+- **Cours** : l'API de graphiques de Yahoo Finance n'est pas officielle et peut changer.
 
-## 7. Ajouter une intégration
+## 🛠️ Ajouter une intégration
 
-Crée `lib/integrations/monservice.js` avec `{ label, help, provides, fields, test(), fetch(kind, config, widgetConfig, integration), action?() }`, puis enregistre-le dans `lib/integrations/index.js`. Le formulaire d'administration est généré automatiquement à partir de `fields`.
+Crée `lib/integrations/monservice.js` qui exporte `{ label, help, provides, fields, test(), fetch(kind, config, widgetConfig, integration), action?() }`, puis enregistre-le dans `lib/integrations/index.js`. Le formulaire de configuration est généré à partir de `fields`.
 
-## Crédits
+Pile technique : Node.js 22, Express, JavaScript sans framework côté navigateur, [gridstack.js](https://gridstackjs.com) pour la grille, données dans `data/config.json`.
+
+## 🙏 Crédits
 
 - Icônes d'onglets et de barres de titre : [Lucide](https://lucide.dev) (licence ISC, voir `public/icons/lucide/LICENSE`).
-- Logos des services dans les intégrations : [Simple Icons](https://simpleicons.org) (CC0 ; logo Umami sous licence MIT), voir `public/icons/brands/LICENSE`. Ce sont des marques de leurs propriétaires, utilisées seulement pour identifier le service.
+- Logos des services : [Simple Icons](https://simpleicons.org) (CC0 ; logo Umami sous licence MIT), voir `public/icons/brands/LICENSE`. Ce sont des marques de leurs propriétaires, utilisées seulement pour identifier le service.
+- Icônes des favoris : [dashboard-icons](https://github.com/homarr-labs/dashboard-icons).
 - Grille des widgets : [gridstack.js](https://gridstackjs.com) (licence MIT).

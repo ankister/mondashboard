@@ -2,7 +2,7 @@
 # Les images sont publiées automatiquement sur ghcr.io à chaque mise à jour du dépôt :
 # ton gestionnaire (Dockhand, Portainer, Watchtower…) peut donc les mettre à jour.
 #   1. docker compose -f docker-compose.example.yml up -d mondashboard
-#   2. Dans Mon dashboard : Administration → Intégrations → Agent (mode pull,
+#   2. Dans Mon dashboard : Paramètres → Intégrations → Agent (mode pull,
 #      URL http://IP-DU-SERVEUR:9123) → Installer l'agent → « Installation manuelle »
 #      et copie la valeur HD_TOKEN dans le fichier .env (HD_TOKEN=...)
 #   3. docker compose -f docker-compose.example.yml up -d
