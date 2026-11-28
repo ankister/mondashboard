@@ -58,7 +58,7 @@ DEMO=1 npm start
 
 ## 3. Brancher tes vraies machines : l'agent Mon dashboard
 
-Chaque machine Linux (Debian, Unraid…) reçoit un petit conteneur **homedash-agent**, fourni avec le projet (dossier `agent/`, sans dépendance). Il remplace Glances et le socket-proxy :
+Chaque machine Linux (Debian, Unraid…) reçoit un petit conteneur **mondashboard-agent** (image `ghcr.io/ankister/mondashboard-agent:latest`, code dans le dossier `agent/`). Il remplace Glances et le socket-proxy :
 
 - CPU, RAM, réseau, charge, températures ;
 - GPU Nvidia (utilisation, VRAM, encodeur/décodeur) ;
@@ -79,7 +79,9 @@ Chaque machine Linux (Debian, Unraid…) reçoit un petit conteneur **homedash-a
    curl -fsSL "http://IP-HOMEDASH:3080/api/agent/install/CODE" | sh        # Unraid (root)
    curl -fsSL "http://IP-HOMEDASH:3080/api/agent/install/CODE" | sudo sh   # Debian
    ```
-   Le script copie l'agent dans `/mnt/user/appdata/homedash-agent` (Unraid) ou `/opt/homedash-agent` (Debian), construit l'image et démarre le conteneur. Le code expire au bout d'une heure.
+   Le script télécharge l'image, démarre le conteneur `mondashboard-agent` (il remplace une installation précédente, y compris l'ancien `homedash-agent`) et enregistre le `docker-compose.yml` dans `/mnt/user/appdata/mondashboard-agent` (Unraid) ou `/opt/mondashboard-agent` (Debian). Le code expire au bout d'une heure.
+
+   Tu préfères gérer l'agent dans une stack (Dockhand, Compose Manager…) ? Déplie « Installation manuelle » dans l'assistant : le `docker-compose.yml` affiché est complet (image, jeton, options, GPU) et se colle tel quel. Pour mettre l'agent à jour ensuite, il suffit de mettre la stack à jour.
 5. « Tester la connexion », puis ajoute des widgets « Machine » et « Conteneurs Docker » avec cette source.
 
 ### Sécurité de l'agent

@@ -3851,11 +3851,11 @@ function agentSetup(box, m, it) {
         ${copyBlock('Unraid (tu es déjà root)', r.curlRoot)}
         ${copyBlock('Debian (avec sudo)', r.curl)}
         ${copyBlock('Si curl est absent', r.wget)}
-        <div class="muted small">Commande valable 1 h (jusqu'à ${new Date(r.expires).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}). Elle télécharge l'agent depuis Mon dashboard, construit l'image <span class="mono">homedash-agent</span> sur la machine et démarre le conteneur.</div>
+        <div class="muted small">Commande valable 1 h (jusqu'à ${new Date(r.expires).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}). Elle télécharge l'image <span class="mono">${esc(r.image)}</span>, démarre le conteneur <span class="mono">mondashboard-agent</span> (en remplaçant une installation précédente) et enregistre le compose sur la machine.</div>
         <div class="section-lbl">2. Vérifie</div>
         <div class="muted small">Reviens à la liste, clique « Modifier » puis « Tester la connexion », puis ajoute un widget « Machine » et/ou « Conteneurs Docker » avec cette source.</div>
-        <details style="margin-top:12px"><summary class="small muted" style="cursor:pointer">Installation manuelle (Compose Manager, docker run)</summary>
-          ${copyBlock('docker-compose.yml (à placer à côté de agent.js et Dockerfile, fournis dans le dossier agent/ du projet)', r.compose)}
+        <details style="margin-top:12px"><summary class="small muted" style="cursor:pointer">Installation manuelle (Dockhand, Compose Manager, docker run)</summary>
+          ${copyBlock('docker-compose.yml (stack complète, rien d\'autre à fournir)', r.compose)}
           ${copyBlock('docker run', r.run)}
         </details>
         <div class="w-warn">Ces commandes contiennent le jeton secret de l'agent : ne les partage pas.</div>`;
