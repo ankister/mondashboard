@@ -300,7 +300,9 @@ let GRID = null;
 
 function widgetShell(w) {
   const r = RENDER[w.type] || {};
-  const h = rdFill(w) ? rdFillPx() : (Number(w.h) || 0);
+  // téléphone (une colonne) : hauteur automatique, sinon le widget défile dans la page et, sur Android,
+  // le geste s'arrête au bout de ce défilement intérieur au lieu de continuer vers le bas de la page
+  const h = rdFill(w) ? rdFillPx() : (MOBILE.matches && !S.edit ? 0 : (Number(w.h) || 0));
   const align = h === -1;
   const tcfg = w.type === 'title' ? { line: true, ...(w.config || {}) } : null;
   const pos = Number.isInteger(w.x) && Number.isInteger(w.y) ? `gs-x="${w.x}" gs-y="${w.y}"` : 'gs-auto-position="true"';
