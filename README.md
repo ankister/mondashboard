@@ -222,7 +222,7 @@ Passe en mode **✎ Modifier** (en haut à droite) pour réorganiser la page :
 
 - **Intégrations** : classées par catégorie, avec le logo de chaque service.
 - **Apparence** : mode clair / sombre / automatique, 6 thèmes sombres et 4 clairs, couleur d'accent, CSS personnalisé.
-- **Général** : nom de la page (« Mon dashboard » par défaut), favicon (icône au choix ou image envoyée), largeur en dessous de laquelle l'écran est traité comme un téléphone (760 px par défaut), noms des onglets sur téléphone, consultation sans connexion.
+- **Général** : bouton « Recharger les icônes » des favoris, nom de la page (« Mon dashboard » par défaut), favicon (icône au choix ou image envoyée), largeur en dessous de laquelle l'écran est traité comme un téléphone (760 px par défaut), noms des onglets sur téléphone, consultation sans connexion.
 
 ![Paramètres : apparence](docs/images/apparence.png)
 
@@ -305,7 +305,7 @@ Météo (Open-Meteo), cours (Yahoo Finance), disponibilité et recherche ne dema
 - **Images Docker** : digest local comparé à celui du registre toutes les 6 h ; les images construites localement ne sont pas vérifiées.
 - **Mode push** : une action sur un conteneur est exécutée au prochain contact de l'agent (jusqu'à 10 s).
 - **Rafraîchissement** : interrogation périodique (intervalle réglable par widget), pas de WebSocket.
-- **Icônes des favoris** : chargées depuis le CDN jsDelivr, un accès Internet est nécessaire.
+- **Icônes des favoris** : le serveur les cherche une fois (CDN jsDelivr, puis icône du site) et les garde 30 jours dans `data/icons` ; il lui faut un accès Internet pour le catalogue.
 - **Cours** : l'API de graphiques de Yahoo Finance n'est pas officielle et peut changer.
 
 ## 🛠️ Ajouter une intégration

@@ -59,50 +59,31 @@ async function api(path, opts = {}) {
   return data;
 }
 
-// Icônes : URL, emoji, ou nom du catalogue dashboard-icons (ex. « plex »).
-// Ordre d'essai : catalogue (SVG puis PNG) → icône du site lui-même → initiale.
-const ICON_CDN = 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons';
-const slugify = v => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
-  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-function siteIcons(url) {
-  try {
-    const u = new URL(url);
-    if (!/^https?:$/.test(u.protocol)) return [];
-    return [`${u.origin}/apple-touch-icon.png`, `${u.origin}/favicon.svg`, `${u.origin}/favicon.ico`, `${u.origin}/favicon.png`];
-  } catch { return []; }
-}
+// Icônes : URL, emoji, icône Lucide ou nom du catalogue dashboard-icons (ex. « plex »).
+// La recherche (catalogue SVG puis PNG → icône du site) est faite une seule fois par le serveur,
+// qui garde le résultat : l'adresse /icon reste la même et le navigateur la sert depuis son cache.
 function iconHtml(icon, name, url) {
   const letter = `<span class="letter">${esc((name || '?').trim()[0]?.toUpperCase() || '?')}</span>`;
   icon = String(icon || '').trim();
   if (/^lucide:[a-z0-9-]+$/.test(icon)) return `<span class="lic" style="--i:url('/icons/lucide/${icon.slice(7)}.svg');width:26px;height:26px"></span>`;
   if (icon && /\p{Extended_Pictographic}/u.test(icon) && !/[a-z0-9]/i.test(icon)) return `<span style="font-size:26px">${esc(icon)}</span>`;
-  let list;
-  if (/^(https?:)?\/\//.test(icon) || icon.startsWith('/')) list = [icon];
-  else {
-    const slugs = [...new Set([slugify(icon), slugify(name)].filter(Boolean))];
-    list = slugs.flatMap(sl => [`${ICON_CDN}/svg/${sl}.svg`, `${ICON_CDN}/png/${sl}.png`]);
+  let src;
+  if (icon.startsWith('/') && !icon.startsWith('//')) src = icon;
+  else if (icon || name || /^https?:/i.test(url || '')) {
+    src = `/icon?i=${encodeURIComponent(icon)}&n=${encodeURIComponent(name || '')}&u=${encodeURIComponent(url || '')}&v=${S.session?.iconsV || 0}`;
   }
-  list.push(...siteIcons(url));
-  if (!list.length) return letter;
-  const [first, ...rest] = list;
-  return `<img src="${esc(first)}" data-fb="${esc(JSON.stringify(rest))}" data-letter="${esc(name)}" alt="" loading="lazy">`;
+  if (!src) return letter;
+  return `<img src="${esc(src)}" data-letter="${esc(name)}" alt="" decoding="async">`;
 }
+// aucune icône trouvée : initiale du favori
 document.addEventListener('error', e => {
   const img = e.target;
   if (img.tagName === 'IMG' && img.closest('.reader-body')) { img.remove(); return; } // image d'article introuvable
   if (img.tagName !== 'IMG' || img.dataset.letter === undefined) return;
-  let rest = [];
-  try { rest = JSON.parse(img.dataset.fb || '[]'); } catch { /* liste illisible */ }
-  if (rest.length) { img.dataset.fb = JSON.stringify(rest.slice(1)); img.src = rest[0]; return; }
   const sp = document.createElement('span');
   sp.className = 'letter';
   sp.textContent = (img.dataset.letter || '?').trim()[0]?.toUpperCase() || '?';
   img.replaceWith(sp);
-}, true);
-// une image chargée mais minuscule (favicon vide, pixel de suivi) est ignorée
-document.addEventListener('load', e => {
-  const img = e.target;
-  if (img.tagName === 'IMG' && img.dataset.letter !== undefined && img.naturalWidth > 0 && img.naturalWidth < 8) img.dispatchEvent(new Event('error'));
 }, true);
 
 // ================= État =================
@@ -326,7 +307,7 @@ function widgetShell(w) {
   return `
   <div class="grid-stack-item" gs-id="${w.id}" gs-min-w="2" gs-min-h="6" gs-w="${w.w}" gs-h="${h > 0 ? rowsFor(h) : 12}" ${pos} ${w.anchor ? `data-anchor="${esc(w.anchor.id)}:${w.anchor.edge}"` : ''} ${h ? '' : 'gs-size-to-content="true"'} ${align ? 'data-align="1"' : ''}>
   <div class="grid-stack-item-content">
-  <section class="widget ${w.type === 'bookmarks' || (tcfg && !tcfg.card) || (w.type === 'search' && !w.config?.card) ? 'bare' : ''} ${tcfg || (w.type === 'search' && !w.config?.card) ? 'title-w' : ''} ${w.type === 'reader' ? 'rd-w' : ''} ${h ? 'fixed-h' : ''}" data-wid="${w.id}">
+  <section class="widget ${w.hideTitle ? 'no-title' : ''} ${w.type === 'bookmarks' || (tcfg && !tcfg.card) || (w.type === 'search' && !w.config?.card) ? 'bare' : ''} ${tcfg || (w.type === 'search' && !w.config?.card) ? 'title-w' : ''} ${w.type === 'reader' ? 'rd-w' : ''} ${h ? 'fixed-h' : ''}" data-wid="${w.id}">
     <div class="w-head">
       ${S.edit ? '<span class="iconbtn handle" title="Glisser pour déplacer">⠿</span>' : ''}
       <div class="w-title">${esc(w.title)}${S.edit && w.hideMobile ? ' <span class="w-badge" title="Masqué sur téléphone">📵 masqué</span>' : ''}</div>
@@ -1652,15 +1633,16 @@ const RENDER = {
       const cats = c.categories || [];
       if (!cats.length) return `<div class="empty">Aucun favori.${canEdit() ? ' Configure ce widget pour en ajouter.' : ''}</div>`;
       const dot = l => (c.showStatus !== false && !l.noPing ? `<span class="dot" data-link="${l.id}"></span>` : '');
+      const catName = cat => (c.showCats === false ? '' : `<div class="bm-cat">${esc(cat.name)}</div>`);
       if (c.style === 'liste') {
         return `<div class="bm-cols">${cats.map(cat => `
-          <div><div class="bm-cat">${esc(cat.name)}</div>
+          <div>${catName(cat)}
           ${cat.links.map(l => `<a class="bm-link" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener" title="${esc(l.url)}">
             ${iconHtml(l.icon, l.name, l.url)}<span class="app-name">${esc(l.name)}</span>${dot(l)}</a>`).join('')}
           </div>`).join('')}</div>`;
       }
       return cats.map(cat => `
-        <div class="bm-section"><div class="bm-cat">${esc(cat.name)}</div>
+        <div class="bm-section">${catName(cat)}
         <div class="apps">${cat.links.map(l => `
           <a class="app-tile" data-tile="${l.id}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener" title="${esc(l.url)}">
             <div class="app-ico">${iconHtml(l.icon, l.name, l.url)}</div>
@@ -3379,6 +3361,7 @@ function widgetForm(orig) {
         ${orig.id ? `<label>Onglet<select name="tab">${S.dash.pages.map(pg => `<option value="${pg.id}" ${pg.id === page().id ? 'selected' : ''}>${/^lucide:/.test(pg.icon || '') ? '' : esc(pg.icon || '')} ${esc(pg.name)}</option>`).join('')}</select></label>` : '<div></div>'}
       </div>
       <label class="chk"><input type="checkbox" name="hideMobile" ${w.hideMobile ? 'checked' : ''}> Masquer sur téléphone (écran de moins de ${MOBILE_W} px)</label>
+      ${['title', 'search', 'reader'].includes(w.type) ? '' : `<label class="chk"><input type="checkbox" name="hideTitle" ${w.hideTitle ? 'checked' : ''}> Masquer le titre du widget (plus de place ; il reste visible en mode Modifier)</label>`}
       ${orig.id ? `<label>Aligner le haut sur
         <select name="anchor">
           <option value="">— position libre —</option>
@@ -3588,6 +3571,7 @@ function widgetForm(orig) {
     w.refresh = Math.max(3, Number(fd.get('refresh')) || d.refresh);
     w.h = Math.max(0, Number(fd.get('h')) || 0);
     w.hideMobile = fd.get('hideMobile') === 'on';
+    w.hideTitle = fd.get('hideTitle') === 'on';
     const anc = String(fd.get('anchor') || '');
     if (anc) { const [id, edge] = anc.split(':'); w.anchor = { id, edge }; } else delete w.anchor;
     if (w.anchor && !page().free) { page().free = true; toast('Placement « Libre » activé pour cet onglet'); }
@@ -3950,6 +3934,9 @@ function adminSettings(box) {
       <div style="display:flex;justify-content:flex-end"><button class="btn primary">Enregistrer</button></div>
     </form>
     <div class="muted small" style="margin-top:14px">Version : <b class="mono">${esc(S.session.version || '?')}</b></div>
+    <div class="section-lbl" style="margin-top:22px">Icônes des favoris</div>
+    <div class="help">Mon dashboard cherche une seule fois l'icône de chaque favori et la garde : elle s'affiche ensuite tout de suite. Si un service a changé de logo, ou si une icône a été ajoutée depuis au catalogue, recharge-les.</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-iconsclear>Recharger les icônes</button></div>
     <div class="section-lbl" style="margin-top:22px">Mot de passe</div>
     <form class="form" id="pwForm"><div class="row2">
       <label>Actuel<span class="pw-wrap"><input type="password" name="current" autocomplete="current-password">${PW_EYE}</span></label>
@@ -3959,6 +3946,14 @@ function adminSettings(box) {
     </form>`;
   const sf = $('#setForm', box);
   bindIconPick(sf);
+  $('[data-iconsclear]', box).onclick = async e => {
+    e.target.disabled = true;
+    try {
+      const r = await api('/icons/clear', { method: 'POST' });
+      S.session.iconsV = r.iconsV;
+      toast(`Icônes rechargées (${r.cleared} en cache supprimées)`);
+    } catch (err) { toast(err.message, true); } finally { e.target.disabled = false; }
+  };
   const favRefresh = () => {
     const mode = sf.favMode.value;
     $('[data-favicon-icon]', sf).hidden = mode !== 'icon';

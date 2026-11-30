@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { load, save, isFresh, id, encrypt, decrypt, getIntegration, findWidget } from './lib/store.js';
 import { setup, login, logout, changePassword, currentUser, requireAdmin, requireView } from './lib/auth.js';
+import { getIcon, clearIcons } from './lib/icons.js';
 import { INTEGRATIONS, WIDGETS, publicMeta } from './lib/integrations/index.js';
 import { readFeed } from './lib/integrations/feeds.js';
 import { weather, geocode } from './lib/weather.js';
@@ -45,7 +46,7 @@ const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 // ---------- Session ----------
 app.get('/api/session', (req, res) => {
   const st = load();
-  res.json({ setupNeeded: !st.auth, user: currentUser(req), publicView: !!st.settings.publicView, title: st.settings.title, version: APP_VERSION, themeMode: cleanTheme(st.settings.theme).mode });
+  res.json({ setupNeeded: !st.auth, user: currentUser(req), publicView: !!st.settings.publicView, title: st.settings.title, version: APP_VERSION, iconsV: st.settings.iconsV || 0, themeMode: cleanTheme(st.settings.theme).mode });
 });
 // feuille de style du thème (publique : la page de connexion en a besoin aussi)
 app.get('/theme.css', (req, res) => {
@@ -138,6 +139,7 @@ function cleanPages(pages) {
         h: Number(w.h) === -1 ? -1 : Math.min(3000, Math.max(0, Math.round(Number(w.h) || 0))),
         refresh: Math.max(3, Number(w.refresh) || WIDGETS[w.type].refresh),
         ...(w.hideMobile ? { hideMobile: true } : {}),
+        ...(w.hideTitle ? { hideTitle: true } : {}),
         ...(w.anchor && typeof w.anchor.id === 'string' && ['top', 'bottom'].includes(w.anchor.edge)
           ? { anchor: { id: w.anchor.id.slice(0, 40), edge: w.anchor.edge } } : {}),
         integrations: (w.integrations || []).filter(x => ints.has(x)),
@@ -465,11 +467,42 @@ if (process.env.DEMO === '1') {
   });
 }
 
+// ---------- Icônes des favoris (cherchées et gardées par le serveur) ----------
+// Un visiteur non connecté (consultation publique) ne peut demander que les icônes des favoris existants.
+function isBookmarkIcon(icon, url) {
+  for (const p of load().pages || []) for (const w of p.widgets || []) {
+    if (w.type !== 'bookmarks') continue;
+    for (const c of w.config?.categories || []) for (const l of c.links || []) if (String(l.icon || '').trim() === icon && String(l.url || '') === url) return true;
+  }
+  return false;
+}
+app.get('/icon', requireView, async (req, res) => {
+  const icon = String(req.query.i || '').trim().slice(0, 500), name = String(req.query.n || '').slice(0, 120), url = String(req.query.u || '').slice(0, 500);
+  if (!currentUser(req) && !isBookmarkIcon(icon, url)) return res.status(404).end();
+  const found = await getIcon(icon, name, url);
+  if (!found) {
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    return res.status(404).end();
+  }
+  // l'adresse change quand l'icône du favori change (ou avec « Recharger les icônes ») : cache long côté navigateur
+  res.setHeader('Cache-Control', 'private, max-age=2592000, immutable');
+  if (found.type === 'image/svg+xml') res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+  res.type(found.type).send(found.buf);
+});
+app.post('/api/icons/clear', requireAdmin, wrap(() => {
+  const st = load();
+  const n = clearIcons();
+  st.settings.iconsV = (st.settings.iconsV || 0) + 1;
+  save();
+  return { ok: true, cleared: n, iconsV: st.settings.iconsV };
+}));
+
 app.use('/vendor/gridstack', express.static(path.resolve('node_modules/gridstack/dist'), { maxAge: '7d' }));
 // Interface : toujours revalidée (ETag), et index.html versionné pour forcer le rechargement après une mise à jour
 app.use(express.static(path.resolve('public'), {
   index: false,
-  setHeaders: res => res.setHeader('Cache-Control', 'no-cache')
+  // icônes Lucide et logos : rarement modifiés, gardés 1 jour ; le reste est revalidé à chaque fois
+  setHeaders: (res, file) => res.setHeader('Cache-Control', /[\\/]icons[\\/]/.test(file) ? 'public, max-age=86400' : 'no-cache')
 }));
 const INDEX_HTML = fs.readFileSync(path.resolve('public/index.html'), 'utf8')
   .replace(/(href|src)="\/(app\.js|style\.css|theme\.css)"/g, `$1="/$2?v=${encodeURIComponent(APP_VERSION)}"`);
