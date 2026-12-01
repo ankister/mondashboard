@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { load, save, isFresh, id, encrypt, decrypt, getIntegration, findWidget } from './lib/store.js';
 import { setup, login, logout, changePassword, currentUser, requireAdmin, requireView } from './lib/auth.js';
 import { getIcon, clearIcons } from './lib/icons.js';
+import { pickVolumes } from './lib/storage.js';
 import { INTEGRATIONS, WIDGETS, publicMeta } from './lib/integrations/index.js';
 import { readFeed } from './lib/integrations/feeds.js';
 import { weather, geocode } from './lib/weather.js';
@@ -321,6 +322,21 @@ async function widgetData(w) {
         .slice(0, cfg._c ? 200 : Math.max(cfg.limit || 40, 40));
       const continuation = results.find(r => r.continuation)?.continuation || null;
       return { items, errors, continuation };
+    }
+    case 'storage': {
+      // une entrée par machine, dans l'ordre choisi dans le widget
+      if (!w.integrations?.length) return { empty: true };
+      const errors = [];
+      const machines = await Promise.all(w.integrations.map(async intId => {
+        const it = getIntegration(intId);
+        const def = it && INTEGRATIONS[it.type];
+        if (!def || !def.provides.includes('machine')) return null;
+        try {
+          const m = await def.fetch('machine', it.config, cfg, it);
+          return { id: it.id, name: it.name || m.name, volumes: pickVolumes(m.fs, cfg) };
+        } catch (e) { errors.push({ name: it.name, error: e.message }); return null; }
+      }));
+      return { machines: machines.filter(Boolean), errors };
     }
     case 'reader': {
       if (!w.integrations?.length) return { empty: true };

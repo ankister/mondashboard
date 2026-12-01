@@ -2683,6 +2683,42 @@ const RENDER = {
     }
   },
 
+  storage: {
+    dyn(d, w) {
+      const cfg = w.config || {};
+      const ms = d.machines || [];
+      if (!ms.length) return '<div class="empty">Aucune machine joignable</div>';
+      const warn = Number(cfg.warn) || 80, crit = Number(cfg.crit) || 90;
+      const ring = cfg.style === 'Anneau';
+      const size = { Petite: 72, Grande: 128 }[cfg.size] || 96;
+      const lvl = p => (p >= crit ? 'crit' : p >= warn ? 'warn' : 'ok');
+      // part utilisée en camembert (ou anneau), le reste en gris ; pourcentage au centre de l'anneau
+      const pie = v => {
+        const p = Math.min(100, Math.max(0, v.percent));
+        const r = 50, c = 2 * Math.PI * (ring ? 40 : 25);
+        const tip = `${v.label} (${v.mount}) : ${fmtBytes(v.used)} utilisés sur ${fmtBytes(v.total)}, ${fmtBytes(v.free)} libres`;
+        const arc = ring
+          ? `<circle cx="${r}" cy="${r}" r="40" class="st-free" stroke-width="14" fill="none"/>
+             <circle cx="${r}" cy="${r}" r="40" class="st-used ${lvl(p)}" stroke-width="14" fill="none" stroke-dasharray="${(c * p / 100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 50 50)" stroke-linecap="${p > 0 && p < 100 ? 'round' : 'butt'}"/>
+             <text x="50" y="50" class="st-pct" text-anchor="middle" dominant-baseline="central">${Math.round(p)} %</text>`
+          : `<circle cx="${r}" cy="${r}" r="50" class="st-bg"/>
+             <circle cx="${r}" cy="${r}" r="25" class="st-used ${lvl(p)}" stroke-width="50" fill="none" stroke-dasharray="${(c * p / 100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 50 50)"/>`;
+        return `<div class="st-vol" title="${esc(tip)}">
+          <svg viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="${esc(tip)}">${arc}</svg>
+          <div class="st-name">${esc(v.label)}</div>
+          <div class="st-val"><b class="st-${lvl(p)}">${ring ? fmtBytes(v.free) + ' libres' : Math.round(p) + ' %'}</b></div>
+          <div class="muted small">${fmtBytes(v.used)} / ${fmtBytes(v.total)}</div>
+        </div>`;
+      };
+      return `<div class="st-wrap" style="--st:${size + 24}px">${ms.map(m => {
+        const vols = m.volumes || [];
+        return `<div class="st-machine">
+          ${ms.length > 1 || cfg.showName ? `<div class="section-lbl">${esc(m.name)}</div>` : ''}
+          ${vols.length ? `<div class="st-grid">${vols.map(pie).join('')}</div>` : '<div class="muted small">Aucun volume remonté par cette machine</div>'}
+        </div>`;
+      }).join('')}</div>`;
+    }
+  },
   backups: {
     bind(w, el) {
       el.addEventListener('click', async e => {

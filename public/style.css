@@ -1184,3 +1184,23 @@ span.bk-run { border: 0; }
 @media (hover: none) { .kk-acts { display: flex; top: 4px; box-shadow: none; background: none; } .kk-item .rd-dt { padding-right: 62px; } }
 .modal:has(.kk-body) .modal-f { position: sticky; bottom: 0; background: var(--bg2); border-radius: 0 0 14px 14px; z-index: 2; flex-wrap: wrap; }
 .kk-body .rd-hero { max-height: 280px; margin-top: 4px; }
+
+/* ---------- Widget Stockage (camemberts) ---------- */
+.st-wrap { display: flex; flex-wrap: wrap; gap: 16px 36px; }
+.st-machine { min-width: 0; }
+.st-machine .section-lbl { margin: 0 0 8px; }
+.st-grid { display: flex; flex-wrap: wrap; gap: 14px 10px; }
+.st-vol { display: flex; flex-direction: column; align-items: center; text-align: center; width: var(--st, 120px); min-width: 0; }
+.st-vol svg { display: block; margin-bottom: 6px; overflow: visible; }
+.st-bg { fill: var(--line); stroke: none; }
+.st-free { fill: none; stroke: var(--line); }
+.st-used { transition: stroke-dasharray .6s ease; }
+.st-used.ok { stroke: var(--accent); }
+.st-used.warn { stroke: var(--warn); }
+.st-used.crit { stroke: var(--bad); }
+.st-pct { font-size: 19px; font-weight: 700; fill: var(--text); }
+.st-name { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-val { font-size: 13px; }
+.st-ok { color: var(--text); }
+.st-warn { color: var(--warn); }
+.st-crit { color: var(--bad); }

@@ -19,7 +19,7 @@ Machines, conteneurs Docker, médias, réseau, sauvegardes, domotique, actualit�
 
 ## ✨ Fonctionnalités
 
-- **20 widgets** : machines, Docker, Plex / Jellyfin, torrents, AdGuard Home, Nginx Proxy Manager, Uptime Kuma, sauvegardes, Home Assistant, lecteur RSS, calendrier, météo, cours de bourse, recherche… ([liste complète](#-les-widgets))
+- **22 widgets** : machines, stockage en camemberts, Docker, Plex / Jellyfin, torrents, AdGuard Home, Nginx Proxy Manager, Uptime Kuma, sauvegardes, Home Assistant, lecteur RSS, calendrier, météo, cours de bourse, recherche… ([liste complète](#-les-widgets))
 - **Un agent léger** pour chaque machine Linux : CPU, RAM, GPU Nvidia, SMART réel, mises à jour apt / Unraid / images Docker, pilotage des conteneurs. Installation en une commande, depuis l'interface.
 - **Pilotage** : démarrer / arrêter un conteneur, allumer une lumière, mettre AdGuard en pause, désactiver un hôte proxy, lancer une sauvegarde, ajouter un torrent.
 - **Mise en page à la souris** : onglets avec icônes, grille de 12 colonnes, glisser-déposer, redimensionnement, hauteur automatique, widgets ancrés.
@@ -96,6 +96,7 @@ Barre de recherche avec DuckDuckGo, Google, Bing, Qwant, Ecosia, Brave, Startpag
 | **Cours (bourse, or, crypto)** | Graphique d'une action, d'un indice, de l'or ou d'une crypto ; présentations complète, compacte, bandeau, mini | Yahoo Finance, sans clé |
 | **Calendrier** | Vue liste ou mois, plusieurs calendriers avec leurs couleurs | CalDAV (Nextcloud, Infomaniak…), `.ics`, Home Assistant |
 | **Machine** | CPU, RAM, GPU, réseau, charge, températures, disques SMART, mises à jour | Agent Mon dashboard, Glances, Home Assistant |
+| **Stockage (camemberts)** | Remplissage des volumes de chaque machine en camembert ou en anneau (array et pools Unraid, système, disques), seuils orange / rouge | Agent Mon dashboard, Glances |
 | **Conteneurs Docker** | Conteneurs de plusieurs machines, mises à jour d'images, actions | Agent Mon dashboard, Docker socket-proxy |
 | **Disponibilité des services** | Sondes HTTP ou `hôte:port`, historique 24 h / 90 jours, certificats HTTPS | — |
 | **Uptime Kuma** | Une page de statut Uptime Kuma, en version complète ou compacte | Uptime Kuma |
@@ -107,6 +108,7 @@ Barre de recherche avec DuckDuckGo, Google, Bing, Qwant, Ecosia, Brave, Startpag
 | **Torrents** | Téléchargements, débits, ajout de torrents | qBittorrent |
 | **Flux RSS** | Derniers articles, non lus | FreshRSS, flux RSS / Atom |
 | **Lecteur RSS (FreshRSS)** | Lecteur complet avec partage sur les réseaux sociaux | FreshRSS |
+| **Karakeep (à lire)** | Articles enregistrés pour plus tard, lecture dans la page, archivage et favoris | Karakeep |
 | **Umami** | Visiteurs, vues et visiteurs en ligne de tes sites | Umami |
 
 Ajoute un widget en mode **✎ Modifier** → « ＋ Ajouter un widget » :
@@ -284,6 +286,7 @@ Tu préfères une stack (Dockhand, Compose Manager, Portainer…) ? Déplie « I
 | **Backrest** | URL (port 9898) et un utilisateur si l'authentification est activée |
 | **rest-server (restic)** | URL, un utilisateur du `.htpasswd` et les dépôts à suivre |
 | **Umami** | URL et identifiants, ou une clé API |
+| **Karakeep** | URL et une clé d'API (profil → Paramètres → Clés d'API) ; sert aussi au bouton « Lire plus tard » du lecteur RSS |
 | **Mastodon, Bluesky, Threads, X** | Pour partager les articles du lecteur RSS : jeton ou mot de passe d'application de ton compte |
 | **Glances**, **Docker socket-proxy** | Alternatives à l'agent si tu les utilises déjà |
 
