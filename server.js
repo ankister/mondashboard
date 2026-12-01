@@ -338,6 +338,7 @@ async function widgetData(w) {
       if (kind === 'dns' || kind === 'proxy' || kind === 'kuma') return { servers: results, errors };
       if (kind === 'backup') return { items: results.flatMap(r => r.items || []), errors };
       if (kind === 'ha') return { ...(results[0] || { entities: [] }), errors, offline: !results.length };
+      if (kind === 'readlater') return { ...(results[0] || {}), errors, offline: !results.length, view: cfg._v };
       if (kind === 'analytics') return { sites: results.flatMap(r => r.sites), period: results[0]?.period, errors };
       if (kind === 'calendar') {
         return { events: results.flatMap(r => r.events).sort((a, b) => a.start.localeCompare(b.start)), errors };
@@ -360,6 +361,12 @@ app.get('/api/widgets/:pageId/:widgetId', requireView, wrap(async req => {
   if (found.type === 'rss' && req.query.c) {
     w = { ...found, config: { ...(found.config || {}), _c: String(req.query.c).slice(0, 300) } };
     key = `${found.id}|c|${req.query.c}`;
+  }
+  if (found.type === 'karakeep') {
+    const views = ['unread', 'fav', 'archived', 'all', 'list'];
+    const v = views.includes(req.query.v) ? req.query.v : 'unread', c = String(req.query.c || '').slice(0, 300), item = String(req.query.item || '').slice(0, 80);
+    w = { ...found, config: { ...(found.config || {}), _v: v, _c: c || undefined, _item: item || undefined } };
+    key = `${found.id}|k|${v}|${c}|${item}`;
   }
   if (found.type === 'reader') {
     const s = String(req.query.s || 'all').slice(0, 250), f = req.query.f === 'unread' ? 'unread' : 'all', c = String(req.query.c || '').slice(0, 300);

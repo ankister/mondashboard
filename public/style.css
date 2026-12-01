@@ -1154,3 +1154,33 @@ span.bk-run { border: 0; }
 .rd-later { display: inline-flex; align-items: center; padding: 3px 4px; }
 .rd-item:hover .rd-later, .rd-item:hover .rd-share { background: var(--bg2); box-shadow: 0 0 0 4px var(--bg2); }
 .rd-item:hover .rd-later.on { background: rgba(74, 222, 128, .18); box-shadow: inset 0 0 0 1px rgba(74, 222, 128, .55), 0 0 0 3px var(--bg2); }
+
+/* ---------- widget Karakeep ---------- */
+.kk-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.kk-bar .seg { flex-wrap: wrap; }
+.kk-n { margin-left: auto; white-space: nowrap; }
+.kk-open { padding: 4px 8px; }
+.kk-item { position: relative; display: flex; gap: 12px; padding: 10px 4px 10px 2px; border-bottom: 1px solid var(--line-soft); color: inherit; text-decoration: none; }
+.kk-item:last-of-type { border-bottom: 0; }
+.kk-item:hover .kk-t { color: var(--accent); }
+.kk-m { flex: 1; min-width: 0; }
+.kk-t { font-weight: 600; font-size: 14px; line-height: 1.35; margin: 4px 0 3px; }
+.kk-star { color: #f5c542; }
+.kk-item .rd-dt { padding-right: 0; }
+.kk-item.done { opacity: .55; }
+.kk-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.kk-tags span { font-size: 11px; color: var(--accent); background: var(--accent-soft); border-radius: 99px; padding: 1px 8px; }
+.kk-tags.big { margin: 14px 0 4px; }
+.kk-tags.big span { font-size: 12px; }
+.kk-acts { position: absolute; top: 6px; right: 2px; display: none; gap: 2px; background: var(--bg2); border-radius: 7px; padding: 2px; box-shadow: 0 2px 8px var(--shadow); }
+.kk-item:hover .kk-acts { display: flex; }
+.kk-acts button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; width: 26px; height: 24px; border-radius: 5px; }
+.kk-acts button:hover { background: var(--card-h); color: var(--text); }
+.kk-acts button.on { color: #f5c542; }
+.kk-sum { margin: 14px 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+.kk-sum b { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--accent); }
+.kk-sum p { margin: 4px 0 0; }
+.modal-f .kk-ic { width: 15px; height: 15px; vertical-align: -3px; }
+@media (hover: none) { .kk-acts { display: flex; top: 4px; box-shadow: none; background: none; } .kk-item .rd-dt { padding-right: 62px; } }
+.modal:has(.kk-body) .modal-f { position: sticky; bottom: 0; background: var(--bg2); border-radius: 0 0 14px 14px; z-index: 2; flex-wrap: wrap; }
+.kk-body .rd-hero { max-height: 280px; margin-top: 4px; }

@@ -1067,6 +1067,131 @@ function rssReader(w, el, it) {
   $('[data-close2]', m.el).onclick = m.close;
 }
 
+// ---------- widget Karakeep : articles enregistrés, à lire dans la page ----------
+const KK_VIEWS = [['unread', 'À lire'], ['fav', 'Favoris'], ['archived', 'Archivés'], ['all', 'Tous'], ['list', 'Liste']];
+const KK_OPT = { 'À lire': 'unread', 'Favoris': 'fav', 'Archivés': 'archived', 'Tous': 'all', 'Liste de l\'intégration': 'list' };
+function kkState(w) {
+  S.kk ||= {};
+  if (!S.kk[w.id]) {
+    const saved = localStorageGet(`kk_${w.id}`);
+    S.kk[w.id] = { view: KK_VIEWS.some(v => v[0] === saved) ? saved : (KK_OPT[w.config?.view] || 'unread'), items: [], ids: new Set(), cont: null, loading: false, ready: false, list: null, web: '' };
+  }
+  return S.kk[w.id];
+}
+const kkInt = w => w.integrations?.[0];
+function kkFav(it) {
+  const letter = esc((it.source || '?').charAt(0).toUpperCase());
+  const hue = [...String(it.source || '')].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 7);
+  const fb = `<span class="rd-fav l" style="--h:${hue}">${letter}</span>`;
+  return it.favicon ? `<img class="rd-fav" src="${esc(it.favicon)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='${fb.replace(/"/g, '&quot;').replace(/'/g, '&#39;')}'">` : fb;
+}
+function kkPaint(w, el, errors) {
+  const st = kkState(w);
+  const dyn = $('.w-dyn', el);
+  const prev = $('.kk-list', dyn)?.scrollTop || 0;
+  const views = KK_VIEWS.filter(([k]) => k !== 'list' || st.list);
+  const edit = canEdit();
+  const showImg = w.config?.showImages !== false, showTags = w.config?.showTags !== false;
+  const empty = { unread: 'Rien à lire : tout est archivé 🎉', fav: 'Aucun favori', archived: 'Aucun article archivé', all: 'Aucun article enregistré', list: 'Cette liste est vide' }[st.view];
+  dyn.innerHTML = `
+    <div class="kk-bar">
+      <div class="seg">${views.map(([k, l]) => `<button type="button" class="btn sm ${st.view === k ? 'on' : ''}" data-kv="${k}">${k === 'list' ? esc(st.list) : l}</button>`).join('')}</div>
+      <span class="muted small kk-n">${st.ready ? `${st.items.length}${st.cont ? '+' : ''} article${st.items.length > 1 ? 's' : ''}` : ''}</span>
+      ${st.web ? `<a class="btn sm kk-open" href="${esc(safeUrl(st.web))}" target="_blank" rel="noopener" title="Ouvrir Karakeep"><span class="lic kk-ic" style="--i:url('/icons/brands/karakeep.svg')"></span></a>` : ''}
+    </div>
+    <div class="rss-list kk-list">${!st.ready ? '<div class="skeleton"></div><div class="skeleton" style="margin-top:10px"></div>'
+      : !st.items.length ? `<div class="empty">${empty}</div>`
+      : st.items.map((i, k) => `
+      <a class="kk-item ${i.archived && st.view !== 'archived' ? 'done' : ''}" href="${esc(safeUrl(w.config?.openInPage === false ? i.kkUrl : (i.url || i.kkUrl)))}" data-kk="${k}" target="_blank" rel="noopener">
+        <div class="kk-m">
+          <div class="rd-src">${kkFav(i)}<span>${esc(i.source)}</span><span class="rd-dt">${i.saved ? relTime(i.saved) : ''}</span></div>
+          <div class="kk-t">${i.favourited ? '<span class="kk-star">★</span> ' : ''}${esc(i.title)}</div>
+          ${i.description ? `<div class="rd-ex">${esc(i.description)}</div>` : ''}
+          ${showTags && i.tags?.length ? `<div class="kk-tags">${i.tags.slice(0, 4).map(t => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}
+        </div>
+        ${showImg && rdImg(i.image) ? `<img class="rd-th" src="${esc(i.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        ${edit ? `<span class="kk-acts">
+          <button type="button" class="${i.favourited ? 'on' : ''}" data-kact="${i.favourited ? 'unfav' : 'fav'}" data-k="${k}" title="${i.favourited ? 'Retirer des favoris' : 'Favori'}">★</button>
+          <button type="button" data-kact="${i.archived ? 'unarchive' : 'archive'}" data-k="${k}" title="${i.archived ? 'Remettre dans « À lire »' : 'Lu : archiver'}">${i.archived ? '↺' : '✓'}</button>
+        </span>` : ''}
+      </a>`).join('') + (st.cont ? '<div class="rss-more muted small">Chargement des articles suivants…</div>' : '<div class="rss-end muted small">— Fin des articles —</div>')}
+    </div>${errorsHtml(errors)}`;
+  const list = $('.kk-list', dyn);
+  list.scrollTop = prev;
+  list.onscroll = () => { if (st.cont && !st.loading && list.scrollTop + list.clientHeight > list.scrollHeight - 200) kkMore(w, el); };
+  fitWidget(w.id);
+}
+async function kkMore(w, el) {
+  const st = kkState(w);
+  st.loading = true;
+  try {
+    const d = await api(`/widgets/${pageOf(w)}/${w.id}?v=${st.view}&c=${encodeURIComponent(st.cont)}`);
+    const add = (d.items || []).filter(i => !st.ids.has(i.id));
+    add.forEach(i => st.ids.add(i.id));
+    st.items.push(...add);
+    st.cont = d.continuation || null;
+    kkPaint(w, el);
+  } catch (e) { toast(e.message, true); }
+  st.loading = false;
+}
+// archiver, désarchiver, favori : mis à jour tout de suite à l'écran, puis envoyé à Karakeep
+async function kkAct(w, el, it, op) {
+  if (!it || !canEdit()) return;
+  const st = kkState(w);
+  const before = { archived: it.archived, favourited: it.favourited };
+  if (op === 'archive' || op === 'unarchive') it.archived = op === 'archive';
+  else it.favourited = op === 'fav';
+  // l'article sort de la vue « À lire » quand il est archivé (et inversement pour « Archivés »)
+  const leaves = (st.view === 'unread' && it.archived) || (st.view === 'archived' && !it.archived) || (st.view === 'fav' && !it.favourited);
+  if (leaves) { st.items = st.items.filter(x => x !== it); st.ids.delete(it.id); }
+  kkPaint(w, el);
+  try {
+    await api(`/widgets/${pageOf(w)}/${w.id}/action`, { method: 'POST', body: { op, id: it.id, integrationId: kkInt(w) } });
+    toast({ archive: 'Archivé ✓', unarchive: 'Remis dans « À lire »', fav: 'Ajouté aux favoris ★', unfav: 'Retiré des favoris' }[op]);
+  } catch (e) {
+    Object.assign(it, before);
+    if (leaves) { st.items.unshift(it); st.ids.add(it.id); }
+    kkPaint(w, el);
+    toast(`Karakeep : ${e.message}`, true);
+  }
+}
+async function kkReader(w, el, it) {
+  const st = kkState(w);
+  const edit = canEdit();
+  const foot = () => `${edit ? `<button class="btn ${it.favourited ? 'on' : ''}" data-ka="${it.favourited ? 'unfav' : 'fav'}">${it.favourited ? '★ En favori' : '☆ Favori'}</button>
+      <button class="btn" data-ka="${it.archived ? 'unarchive' : 'archive'}">${it.archived ? '↺ Remettre à lire' : '✓ Lu, archiver'}</button>` : ''}
+    <span style="flex:1"></span>
+    <a class="btn" href="${esc(safeUrl(it.kkUrl))}" target="_blank" rel="noopener"><span class="lic kk-ic" style="--i:url('/icons/brands/karakeep.svg')"></span> Karakeep</a>
+    ${it.url ? `<a class="btn" href="${esc(safeUrl(it.url))}" target="_blank" rel="noopener">Original ↗</a>` : ''}
+    <button class="btn primary" data-close2>Fermer</button>`;
+  const m = modal({
+    title: it.source || 'Karakeep', wide: true,
+    body: `<article class="reader"><h1>${esc(it.title)}</h1>
+      <div class="muted small">${esc([it.author, it.saved ? `enregistré ${relTime(it.saved)}` : ''].filter(Boolean).join(' · '))}</div>
+      <div class="kk-body"><div class="skeleton" style="margin-top:18px"></div><div class="skeleton" style="margin-top:10px"></div></div></article>`,
+    footer: foot(),
+    onClose: () => { if (edit && w.config?.archiveOnRead && !it.archived) kkAct(w, el, it, 'archive'); }
+  });
+  const bindFoot = () => {
+    $('[data-close2]', m.el).onclick = m.close;
+    $$('[data-ka]', m.el).forEach(b => { b.onclick = async () => { await kkAct(w, el, it, b.dataset.ka); $('.modal-f', m.el).innerHTML = foot(); bindFoot(); }; });
+  };
+  bindFoot();
+  try {
+    const { item } = await api(`/widgets/${pageOf(w)}/${w.id}?v=${st.view}&item=${encodeURIComponent(it.id)}`);
+    const body = item.html ? sanitizeHtml(item.html, item.url)
+      : item.text ? `<p>${esc(item.text).replace(/\n/g, '<br>')}</p>`
+      : `<p class="muted">Karakeep n'a pas (encore) extrait le texte de cette page.${item.description ? '' : ' Ouvre l\'original pour la lire.'}</p>${item.description ? `<p>${esc(item.description)}</p>` : ''}`;
+    const hero = rdImg(item.image) && !/<img\s/i.test(item.html || '') ? `<img class="rd-hero" src="${esc(item.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+    $('.kk-body', m.el).innerHTML = `${item.tags?.length ? `<div class="kk-tags big">${item.tags.map(t => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}
+      ${item.summary ? `<div class="kk-sum"><b>Résumé</b><p>${esc(item.summary)}</p></div>` : ''}
+      ${item.note ? `<div class="kk-sum"><b>Ma note</b><p>${esc(item.note)}</p></div>` : ''}
+      ${hero}<div class="reader-body md">${body}</div>`;
+  } catch (e) {
+    $('.kk-body', m.el).innerHTML = `<div class="w-err">${esc(e.message)}</div>`;
+  }
+}
+
 // ---------- lecteur RSS complet (FreshRSS) : catégories, liste, lecture ----------
 const RD_KEY = id => `rd_${id}`;
 function rdState(w) {
@@ -2105,6 +2230,49 @@ const RENDER = {
         <div class="speeds"><span>↓ <b>${fmtSpeed(d.dl)}</b></span><span>↑ <b>${fmtSpeed(d.ul)}</b></span><span class="small">${conn}</span>
           <span class="muted small" style="margin-left:auto">${list.length} torrent(s) · ${active} en cours</span></div>
         <div class="tor-list">${list.map(t => torRow(t, open === t.hash, d.integrationId, open === t.hash && S.torDel?.[w.id] === t.hash)).join('') || '<div class="empty">Aucun torrent</div>'}</div>`;
+    }
+  },
+
+  karakeep: {
+    query(w) { return `?v=${kkState(w).view}`; },
+    bind(w, el) {
+      const st = kkState(w);
+      el.addEventListener('click', e => {
+        const v = e.target.closest('[data-kv]');
+        if (v) {
+          if (v.dataset.kv === st.view) return;
+          Object.assign(st, { view: v.dataset.kv, items: [], ids: new Set(), cont: null, ready: false });
+          localStorageSet(`kk_${w.id}`, st.view);
+          kkPaint(w, el);
+          loadWidget(w);
+          return;
+        }
+        const a = e.target.closest('[data-kact]');
+        if (a) { e.preventDefault(); e.stopPropagation(); kkAct(w, el, st.items[Number(a.dataset.k)], a.dataset.kact); return; }
+        const row = e.target.closest('.kk-item');
+        if (!row || e.ctrlKey || e.metaKey || e.button === 1 || w.config?.openInPage === false) return; // Ctrl+clic : nouvel onglet
+        e.preventDefault();
+        kkReader(w, el, st.items[Number(row.dataset.kk)]);
+      });
+    },
+    dyn(d, w, el) {
+      const st = kkState(w);
+      if (d.view && d.view !== st.view) return undefined; // réponse d'une ancienne vue
+      if (d.offline) { $('.w-dyn', el).innerHTML = `<div class="w-err">Karakeep injoignable</div>${errorsHtml(d.errors)}`; fitWidget(w.id); return undefined; }
+      st.list = d.list || null;
+      st.web = d.web || '';
+      const items = d.items || [];
+      if (!st.ready) { st.items = items; st.ids = new Set(items.map(i => i.id)); st.cont = d.continuation || null; }
+      else {
+        // rafraîchissement : nouveaux articles en tête, état (archivé, favori) mis à jour pour les autres
+        const byId = new Map(items.map(i => [i.id, i]));
+        const fresh = items.filter(i => !st.ids.has(i.id));
+        fresh.forEach(i => st.ids.add(i.id));
+        st.items = [...fresh, ...st.items.map(i => byId.get(i.id) || i)];
+      }
+      st.ready = true;
+      kkPaint(w, el, d.errors);
+      return undefined;
     }
   },
 
@@ -3184,13 +3352,14 @@ async function savePages(rerender = true) {
 }
 
 // ================= Modales =================
-function modal({ title, body, footer = '', wide = false }) {
+function modal({ title, body, footer = '', wide = false, onClose }) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}">
     <div class="modal-h"><h2>${esc(title)}</h2><button class="iconbtn" data-close>✕</button></div>
     <div class="modal-b">${body}</div>${footer ? `<div class="modal-f">${footer}</div>` : ''}</div>`;
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; ov.remove(); document.removeEventListener('keydown', onKey); onClose?.(); };
   const onKey = e => { if (e.key === 'Escape') close(); };
   ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
   $('[data-close]', ov).addEventListener('click', close);
