@@ -102,6 +102,10 @@ const canEdit = () => !!S.dash?.canEdit;
 async function ensureAdminData() {
   if (!S.meta) S.meta = await api('/meta');
   S.integrations = await api('/integrations');
+  // comptes de partage et Karakeep : à jour dès qu'une intégration est ajoutée ou supprimée
+  S.shareAcc = null;
+  const rl = S.integrations.find(i => S.meta.integrations[i.type]?.provides.includes('readlater'));
+  S.readLater = rl ? { name: rl.name } : null;
 }
 
 // ================= Démarrage / connexion =================
@@ -1147,6 +1151,7 @@ function rdItemHtml(st, i, k, showImg) {
     ${img ? `<img class="rd-th" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
     ${canEdit() ? `<button type="button" class="rd-star ${i.starred ? 'on' : ''}" data-rstar="${k}" title="${i.starred ? 'Retirer des favoris' : 'Ajouter aux favoris'}">★</button>` : ''}
     <button type="button" class="rd-share" data-rshare="${k}" title="Partager">↗</button>
+    ${S.readLater ? `<button type="button" class="rd-later ${i._kk?.url ? 'on' : ''}" data-rlater="${k}" title="${i._kk?.url ? 'Déjà dans Karakeep' : 'Lire plus tard dans Karakeep'}"><span class="lic kk-ic" style="--i:url('/icons/brands/karakeep.svg')"></span></button>` : ''}
   </div>`;
 }
 function rdVisible(st) {
@@ -1170,7 +1175,7 @@ function rdViewHtml(st) {
   const it = st.items.find(i => i.id === st.sel);
   if (!it) {
     return `<div class="rd-empty"><div class="e">📖</div><div>Choisis un article dans la liste</div>
-      <div class="muted small rd-keys"><kbd>j</kbd> <kbd>k</kbd> article suivant / précédent · <kbd>s</kbd> favori · <kbd>m</kbd> lu / non lu · <kbd>p</kbd> partager · <kbd>o</kbd> ouvrir l'original</div></div>`;
+      <div class="muted small rd-keys"><kbd>j</kbd> <kbd>k</kbd> article suivant / précédent · <kbd>s</kbd> favori · <kbd>m</kbd> lu / non lu · <kbd>p</kbd> partager · <kbd>l</kbd> lire plus tard (Karakeep) · <kbd>o</kbd> ouvrir l'original</div></div>`;
   }
   const { f } = rdFeed(st, it.feedId);
   const body = it.content ? sanitizeHtml(it.content, it.link) : '<p class="muted">Pas de contenu dans le flux pour cet article.</p>';
@@ -1179,6 +1184,9 @@ function rdViewHtml(st) {
       <button type="button" class="btn sm rd-back" data-rb="back">← Liste</button>
       ${canEdit() ? `<button type="button" class="btn sm ${it.starred ? 'on' : ''}" data-rb="star" title="Favori (s)">${it.starred ? '★<span class="lbl"> En favori</span>' : '☆<span class="lbl"> Favori</span>'}</button>
       <button type="button" class="btn sm" data-rb="toggle" title="Lu / non lu (m)">${it.read ? '●<span class="lbl"> Marquer non lu</span>' : '✓<span class="lbl"> Marquer lu</span>'}</button>` : ''}
+${S.readLater ? (it._kk?.url
+        ? `<a class="btn sm on" href="${esc(safeUrl(it._kk.url))}" target="_blank" rel="noopener" title="Déjà enregistré : ouvrir dans ${esc(S.readLater.name)}"><span class="lic kk-ic" style="--i:url('/icons/brands/karakeep.svg')"></span><span class="lbl"> Dans Karakeep ✓</span></a>`
+        : `<button type="button" class="btn sm" data-rb="later" title="Lire plus tard dans ${esc(S.readLater.name)} (l)" ${it._kk === 'saving' ? 'disabled' : ''}><span class="lic kk-ic" style="--i:url('/icons/brands/karakeep.svg')"></span><span class="lbl"> ${it._kk === 'saving' ? 'Ajout…' : 'Lire plus tard'}</span></button>`) : ''}
       <button type="button" class="btn sm" data-rb="share" title="Partager sur les réseaux (p)">↗<span class="lbl"> Partager</span></button>
       <span style="flex:1"></span>
       <button type="button" class="btn sm" data-rb="prev" title="Article précédent (k)">↑</button>
@@ -1320,6 +1328,27 @@ function rdStar(w, el, it) {
   if (st.sel === it.id) rdPaint(w, el, ['view']);
   toast(it.starred ? 'Ajouté aux favoris ★' : 'Retiré des favoris');
 }
+// « Lire plus tard » : envoie l'article dans Karakeep, puis le marque comme lu (réglable)
+async function rdLater(w, el, it) {
+  if (!it || !canEdit() || !S.readLater || it._kk === 'saving') return;
+  const st = rdState(w);
+  if (it._kk?.url) { window.open(safeUrl(it._kk.url), '_blank', 'noopener'); return; }
+  if (!/^https?:\/\//i.test(it.link || '')) { toast('Cet article n\'a pas de lien à enregistrer', true); return; }
+  it._kk = 'saving';
+  const repaint = () => {
+    if (st.sel === it.id) rdPaint(w, el, ['view']);
+    const b = $(`[data-rlater="${st.items.indexOf(it)}"]`, el);
+    if (b) { b.classList.toggle('on', !!it._kk?.url); b.title = it._kk?.url ? 'Déjà dans Karakeep' : 'Lire plus tard'; }
+  };
+  repaint();
+  try {
+    const r = await api('/readlater', { method: 'POST', body: { url: it.link, title: it.title } });
+    it._kk = { url: r.url, existed: r.existed };
+    toast(`${r.existed ? 'Déjà dans' : 'Ajouté à'} ${S.readLater.name} ✓${r.warning ? ` (${r.warning})` : ''}`, !!r.warning);
+    if (w.config?.readLaterRead !== false) rdMark(w, el, [it], true);
+  } catch (e) { it._kk = null; toast(e.message, true); }
+  repaint();
+}
 function rdOpen(w, el, it, scroll = true) {
   const st = rdState(w);
   if (!it) return;
@@ -1372,6 +1401,7 @@ function rdKeys() {
     else if (k === 'm' && it) { rdMark(w, el, [it], !it.read); rdPaint(w, el, ['view']); }
     else if ((k === 'o' || k === 'v') && it?.link) window.open(safeUrl(it.link), '_blank', 'noopener');
     else if (k === 'p' && it) { e.preventDefault(); shareDialog(w, it); }
+    else if (k === 'l' && it) { e.preventDefault(); rdLater(w, el, it); }
     else if (k === 'r') loadWidget(w);
     else if (k === 'Escape' && st.sel) { st.sel = null; rdPaint(w, el, ['view']); $('.rd', el)?.classList.remove('reading'); }
   });
@@ -2108,6 +2138,11 @@ const RENDER = {
     bind(w, el) {
       rdKeys();
       const st = rdState(w);
+      // un Karakeep connecté fait apparaître le bouton « Lire plus tard »
+      if (canEdit() && S.readLater === undefined) {
+        S.readLater = null;
+        api('/readlater').then(r => { S.readLater = r || null; if (r && st.ready) rdPaint(w, el, ['list', 'view']); }).catch(() => {});
+      }
       el.addEventListener('input', e => {
         if (!e.target.matches('[data-rq]')) return;
         st.q = e.target.value;
@@ -2117,6 +2152,8 @@ const RENDER = {
         const t = e.target;
         const star = t.closest('[data-rstar]');
         if (star) { e.stopPropagation(); rdStar(w, el, st.items[Number(star.dataset.rstar)]); return; }
+        const lt = t.closest('[data-rlater]');
+        if (lt) { e.stopPropagation(); rdLater(w, el, st.items[Number(lt.dataset.rlater)]); return; }
         const sh = t.closest('[data-rshare]');
         if (sh) { e.stopPropagation(); shareDialog(w, st.items[Number(sh.dataset.rshare)]); return; }
         const s = t.closest('[data-rs]');
@@ -2145,6 +2182,7 @@ const RENDER = {
           case 'prev': rdStep(w, el, -1); break;
           case 'more': rdMore(w, el); break;
           case 'share': shareDialog(w, it); break;
+          case 'later': rdLater(w, el, it); break;
           case 'next': rdStep(w, el, 1); break;
           case 'refresh': await rdFlush(w); loadWidget(w); break;
           case 'side': st.side = !st.side; $('.rd', el).classList.toggle('side-open', st.side); break;
@@ -3686,7 +3724,8 @@ const INT_LOOK = {
   freshrss: ['read', 'freshrss', '#0062be'], calendar: ['read', 'lucide:calendar-days', '#e0743a'],
   umami: ['web', 'umami', '#101010'], adguard: ['net', 'adguard', '#68bc71'], npm: ['net', 'nginxproxymanager', '#f15833'], uptimekuma: ['net', 'uptimekuma', '#5cdd8b'], backrest: ['backup', 'lucide:archive-restore', '#3f7fd8'], restserver: ['backup', 'lucide:database-backup', '#2b9a8f'], demo: ['other', 'lucide:flask-conical', '#6b7280'],
   mastodon: ['social', 'mastodon', '#6364ff'], bluesky: ['social', 'bluesky', '#1185fe'], threads: ['social', 'threads', '#101010'],
-  xsocial: ['social', 'x', '#101010'], demosocial: ['social', 'lucide:share-2', '#6b7280']
+  xsocial: ['social', 'x', '#101010'], demosocial: ['social', 'lucide:share-2', '#6b7280'],
+  karakeep: ['read', 'karakeep', '#7c5cff'], demoreadlater: ['read', 'lucide:bookmark-plus', '#6b7280']
 };
 function intIcon(type) {
   const [, ic, col] = INT_LOOK[type] || ['other', 'lucide:plug', '#6b7280'];
@@ -3715,7 +3754,7 @@ function adminIntegrations(box, m) {
   box.onclick = async e => {
     if (e.target.closest('[data-new]')) {
       box.innerHTML = intGroups(Object.keys(types), k => k, keys => `<div class="type-grid">${keys.map(k => { const t = types[k]; return `
-        <button class="type-card" data-t="${k}">${intIcon(k)}<div><b>${esc(t.label)}</b><div class="muted small">Pour : ${t.provides.map(p => esc(p === 'social' ? 'Partage depuis le Lecteur RSS' : (S.meta.widgets[p] || Object.values(S.meta.widgets).find(w => w.kind === p))?.label || p)).join(', ')}</div></div></button>`; }).join('')}</div>`) + `
+        <button class="type-card" data-t="${k}">${intIcon(k)}<div><b>${esc(t.label)}</b><div class="muted small">Pour : ${t.provides.map(p => esc(p === 'social' ? 'Partage depuis le Lecteur RSS' : p === 'readlater' ? 'Lire plus tard depuis le Lecteur RSS' : (S.meta.widgets[p] || Object.values(S.meta.widgets).find(w => w.kind === p))?.label || p)).join(', ')}</div></div></button>`; }).join('')}</div>`) + `
         <div style="margin-top:12px"><button class="btn" data-back>← Retour</button></div>`;
       return;
     }

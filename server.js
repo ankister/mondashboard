@@ -412,6 +412,18 @@ app.post('/api/widgets/:pageId/:widgetId/action', requireAdmin, wrap(async req =
   return r;
 }));
 
+// ---------- Lire plus tard (Karakeep) ----------
+const readLaterOf = () => load().integrations.find(i => INTEGRATIONS[i.type]?.provides?.includes('readlater'));
+app.get('/api/readlater', requireAdmin, (_req, res) => { const i = readLaterOf(); res.json(i ? { name: i.name } : null); });
+app.post('/api/readlater', requireAdmin, wrap(async req => {
+  const url = String(req.body?.url || '').trim();
+  if (!/^https?:\/\/\S+$/i.test(url) || url.length > 2000) throw bad('Lien d\'article invalide');
+  const i = readLaterOf();
+  if (!i) throw bad('Aucun Karakeep connecté : ajoute-le dans Administration → Intégrations');
+  const it = getIntegration(i.id);
+  return INTEGRATIONS[it.type].save(it.config, { url, title: String(req.body?.title || '').slice(0, 500) });
+}));
+
 // ---------- Publication sur les réseaux sociaux ----------
 const socialDefs = () => load().integrations.filter(i => INTEGRATIONS[i.type]?.provides?.includes('social'));
 const netOf = it => INTEGRATIONS[it.type].network || it.config?.network || '';
