@@ -1204,3 +1204,15 @@ span.bk-run { border: 0; }
 .st-ok { color: var(--text); }
 .st-warn { color: var(--warn); }
 .st-crit { color: var(--bad); }
+/* téléphone : les volumes d'une machine tiennent sur la largeur de l'écran (4 par ligne au plus) */
+@media (max-width: 759px) {
+  .st-wrap { gap: 14px; }
+  .st-machine { flex: 1 1 100%; }
+  .st-grid { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 12px 6px; }
+  .st-vol { width: auto; }
+  .st-vol svg { width: 100%; height: auto; max-width: 68px; margin-bottom: 4px; }
+  .st-machine .section-lbl { margin-bottom: 6px; }
+  .st-name { font-size: 12.5px; }
+  .st-vol .st-val { font-size: 12px; }
+  .st-vol .muted.small { font-size: 10.5px; white-space: nowrap; }
+}

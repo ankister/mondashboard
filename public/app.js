@@ -2714,7 +2714,7 @@ const RENDER = {
         const vols = m.volumes || [];
         return `<div class="st-machine">
           ${ms.length > 1 || cfg.showName ? `<div class="section-lbl">${esc(m.name)}</div>` : ''}
-          ${vols.length ? `<div class="st-grid">${vols.map(pie).join('')}</div>` : '<div class="muted small">Aucun volume remonté par cette machine</div>'}
+          ${vols.length ? `<div class="st-grid" style="--n:${Math.min(vols.length, 4)}">${vols.map(pie).join('')}</div>` : '<div class="muted small">Aucun volume remonté par cette machine</div>'}
         </div>`;
       }).join('')}</div>`;
     }
