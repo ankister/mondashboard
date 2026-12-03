@@ -1066,7 +1066,9 @@ function kkState(w) {
   S.kk ||= {};
   if (!S.kk[w.id]) {
     const saved = localStorageGet(`kk_${w.id}`);
-    S.kk[w.id] = { view: KK_VIEWS.some(v => v[0] === saved) ? saved : (KK_OPT[w.config?.view] || 'unread'), items: [], ids: new Set(), cont: null, loading: false, ready: false, list: null, web: '' };
+    const dens = localStorageGet(`kk_c_${w.id}`);
+    S.kk[w.id] = { view: KK_VIEWS.some(v => v[0] === saved) ? saved : (KK_OPT[w.config?.view] || 'unread'),
+      compact: dens ? dens === '1' : w.config?.listMode === 'Compacte', items: [], ids: new Set(), cont: null, loading: false, ready: false, list: null, web: '' };
   }
   return S.kk[w.id];
 }
@@ -1089,11 +1091,19 @@ function kkPaint(w, el, errors) {
     <div class="kk-bar">
       <div class="seg">${views.map(([k, l]) => `<button type="button" class="btn sm ${st.view === k ? 'on' : ''}" data-kv="${k}">${k === 'list' ? esc(st.list) : l}</button>`).join('')}</div>
       <span class="muted small kk-n">${st.ready ? `${st.items.length}${st.cont ? '+' : ''} article${st.items.length > 1 ? 's' : ''}` : ''}</span>
+      <button type="button" class="btn sm rd-dens" data-kdens="${st.compact ? '0' : '1'}" title="${st.compact ? 'Affichage détaillé (résumé, vignette, tags)' : 'Affichage compact (une ligne par article)'}"><span class="lic" style="--i:url('/icons/lucide/${st.compact ? 'rows-3' : 'align-justify'}.svg')"></span></button>
       ${st.web ? `<a class="btn sm kk-open" href="${esc(safeUrl(st.web))}" target="_blank" rel="noopener" title="Ouvrir Karakeep"><span class="lic kk-ic" style="--i:url('/icons/brands/karakeep.svg')"></span></a>` : ''}
     </div>
     <div class="rss-list kk-list">${!st.ready ? '<div class="skeleton"></div><div class="skeleton" style="margin-top:10px"></div>'
       : !st.items.length ? `<div class="empty">${empty}</div>`
-      : st.items.map((i, k) => `
+      : st.items.map((i, k) => st.compact ? `
+      <a class="kk-item kk-c ${i.archived && st.view !== 'archived' ? 'done' : ''}" href="${esc(safeUrl(w.config?.openInPage === false ? i.kkUrl : (i.url || i.kkUrl)))}" data-kk="${k}" target="_blank" rel="noopener" title="${esc(i.description ? `${i.title}\n\n${i.description.slice(0, 160)}` : i.title)}">
+        ${edit ? `<button type="button" class="rd-c-star ${i.favourited ? 'on' : ''}" data-kact="${i.favourited ? 'unfav' : 'fav'}" data-k="${k}" title="${i.favourited ? 'Retirer des favoris' : 'Favori'}">${i.favourited ? '★' : '☆'}</button>` : ''}
+        <span class="rd-c-src">${kkFav(i)}<span>${esc(i.source)}</span></span>
+        <span class="rd-c-t">${esc(i.title)}</span>
+        <span class="rd-c-dt">${i.saved ? rdShortDate(i.saved) : ''}</span>
+        ${edit ? `<span class="rd-c-acts"><button type="button" data-kact="${i.archived ? 'unarchive' : 'archive'}" data-k="${k}" title="${i.archived ? 'Remettre dans « À lire »' : 'Lu : archiver'}">${i.archived ? '↺' : '✓'}</button></span>` : ''}
+      </a>` : `
       <a class="kk-item ${i.archived && st.view !== 'archived' ? 'done' : ''}" href="${esc(safeUrl(w.config?.openInPage === false ? i.kkUrl : (i.url || i.kkUrl)))}" data-kk="${k}" target="_blank" rel="noopener">
         <div class="kk-m">
           <div class="rd-src">${kkFav(i)}<span>${esc(i.source)}</span><span class="rd-dt">${i.saved ? relTime(i.saved) : ''}</span></div>
@@ -1193,7 +1203,8 @@ function rdState(w) {
     try { saved = JSON.parse(localStorageGet(RD_KEY(w.id)) || '{}'); } catch { /* ignoré */ }
     S.rd[w.id] = {
       stream: saved.stream || 'all', filter: saved.filter || (w.config?.unreadOnly === false ? 'all' : 'unread'),
-      collapsed: new Set(saved.collapsed || []), sideUnread: !!saved.sideUnread, items: [], ids: new Set(), cont: null, loading: false,
+      collapsed: new Set(saved.collapsed || []), sideUnread: !!saved.sideUnread,
+      compact: saved.compact ?? w.config?.listMode === 'Compacte', items: [], ids: new Set(), cont: null, loading: false,
       sel: null, tree: null, q: '', side: false, intId: null, loadedAt: null, queue: new Map(), ready: false
     };
   }
@@ -1201,7 +1212,7 @@ function rdState(w) {
 }
 function rdSave(w) {
   const st = rdState(w);
-  localStorageSet(RD_KEY(w.id), JSON.stringify({ stream: st.stream, filter: st.filter, collapsed: [...st.collapsed], sideUnread: st.sideUnread }));
+  localStorageSet(RD_KEY(w.id), JSON.stringify({ stream: st.stream, filter: st.filter, collapsed: [...st.collapsed], sideUnread: st.sideUnread, compact: st.compact }));
 }
 const rdText = html => { const d = document.createElement('div'); d.innerHTML = String(html || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
 const rdImg = u => (u && (/^https?:\/\//i.test(u) || /^\/[^/]/.test(u)) ? u : '');
@@ -1259,6 +1270,18 @@ function rdItemHtml(st, i, k, showImg) {
     i._ex = t.slice(0, 220);
   }
   const ex = i._ex;
+  const later = S.readLater ? `<button type="button" class="rd-later ${i._kk?.url ? 'on' : ''}" data-rlater="${k}" title="${i._kk?.url ? 'Déjà dans Karakeep' : 'Lire plus tard dans Karakeep'}"><span class="lic kk-ic" style="--i:url('/icons/brands/karakeep.svg')"></span></button>` : '';
+  if (st.compact) {
+    // une ligne par article, comme dans FreshRSS : favori, source, titre, date
+    return `<div class="rd-item rd-c ${i.read ? 'read' : ''} ${st.sel === i.id ? 'sel' : ''}" data-rk="${k}" tabindex="-1" title="${esc(ex ? `${i.title}\n\n${ex.slice(0, 160)}…` : i.title)}">
+      <span class="rd-c-dot">${!i.read ? '<i class="unread-dot"></i>' : ''}</span>
+      ${canEdit() ? `<button type="button" class="rd-c-star ${i.starred ? 'on' : ''}" data-rstar="${k}" title="${i.starred ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${i.starred ? '★' : '☆'}</button>` : ''}
+      <span class="rd-c-src">${rdFavicon(f, i.source)}<span>${esc(i.source)}</span></span>
+      <span class="rd-c-t">${esc(i.title)}</span>
+      <span class="rd-c-dt">${i.date ? rdShortDate(i.date) : ''}</span>
+      <span class="rd-c-acts"><button type="button" class="rd-share" data-rshare="${k}" title="Partager">↗</button>${later}</span>
+    </div>`;
+  }
   return `<div class="rd-item ${i.read ? 'read' : ''} ${st.sel === i.id ? 'sel' : ''}" data-rk="${k}" tabindex="-1">
     <div class="rd-im">
       <div class="rd-src">${rdFavicon(f, i.source)}<span>${esc(i.source)}</span><span class="rd-dt">${i.date ? relTime(i.date) : ''}</span></div>
@@ -1268,8 +1291,17 @@ function rdItemHtml(st, i, k, showImg) {
     ${img ? `<img class="rd-th" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
     ${canEdit() ? `<button type="button" class="rd-star ${i.starred ? 'on' : ''}" data-rstar="${k}" title="${i.starred ? 'Retirer des favoris' : 'Ajouter aux favoris'}">★</button>` : ''}
     <button type="button" class="rd-share" data-rshare="${k}" title="Partager">↗</button>
-    ${S.readLater ? `<button type="button" class="rd-later ${i._kk?.url ? 'on' : ''}" data-rlater="${k}" title="${i._kk?.url ? 'Déjà dans Karakeep' : 'Lire plus tard dans Karakeep'}"><span class="lic kk-ic" style="--i:url('/icons/brands/karakeep.svg')"></span></button>` : ''}
+    ${later}
   </div>`;
+}
+// date courte du mode compact : heure aujourd'hui, « hier », sinon jour et mois
+function rdShortDate(iso) {
+  const d = new Date(iso), now = new Date();
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 864e5);
+  if (diff === 0) return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (diff === 1) return 'hier';
+  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: '2-digit' } : {}) });
 }
 function rdVisible(st) {
   const q = st.q.trim().toLowerCase();
@@ -1331,6 +1363,7 @@ function rdBarHtml(w, st) {
       <button type="button" class="btn sm ${st.filter === 'all' ? 'on' : ''}" data-rf="all">Tous</button>
     </div>
     ${canEdit() && st.stream !== 'starred' ? '<button type="button" class="btn sm" data-rb="readall" title="Marquer comme lus tous les articles de ce flux">✓<span class="lbl"> Tout lu</span></button>' : ''}
+    <button type="button" class="btn sm rd-dens" data-rdens="${st.compact ? '0' : '1'}" title="${st.compact ? 'Passer à l\'affichage détaillé (extrait et vignette)' : 'Passer à l\'affichage compact (une ligne par article)'}"><span class="lic" style="--i:url('/icons/lucide/${st.compact ? 'rows-3' : 'align-justify'}.svg')"></span><span class="lbl"> ${st.compact ? 'Détaillé' : 'Compact'}</span></button>
     <button type="button" class="btn sm" data-rb="refresh" title="Actualiser (r)">↻</button>`;
 }
 function rdPaint(w, el, parts = 'all') {
@@ -1345,6 +1378,7 @@ function rdPaint(w, el, parts = 'all') {
   }
   const all = parts === 'all';
   root.classList.toggle('reading', !!st.sel);
+  root.classList.toggle('compact', !!st.compact);
   root.classList.toggle('side-open', st.side);
   if (all || parts.includes('bar')) {
     const q = $('[data-rq]', root), focused = document.activeElement === q, pos = q?.selectionStart;
@@ -1419,7 +1453,7 @@ function rdMark(w, el, items, read) {
     if (!row) return;
     row.classList.toggle('read', read);
     if (read) $('.unread-dot', row)?.remove();
-    else if (!$('.unread-dot', row)) $('.rd-t', row).insertAdjacentHTML('afterbegin', '<i class="unread-dot"></i>');
+    else if (!$('.unread-dot', row)) $('.rd-t, .rd-c-dot', row).insertAdjacentHTML('afterbegin', '<i class="unread-dot"></i>');
   });
   rdPaint(w, el, ['bar', 'side']);
   clearTimeout(st.flushT);
@@ -1441,7 +1475,7 @@ function rdStar(w, el, it) {
   const k = st => st.items.indexOf(it);
   const st = rdState(w);
   const b = $(`[data-rstar="${k(st)}"]`, el);
-  if (b) b.classList.toggle('on', it.starred);
+  if (b) { b.classList.toggle('on', it.starred); if (b.classList.contains('rd-c-star')) b.textContent = it.starred ? '★' : '☆'; }
   if (st.sel === it.id) rdPaint(w, el, ['view']);
   toast(it.starred ? 'Ajouté aux favoris ★' : 'Retiré des favoris');
 }
@@ -2239,6 +2273,15 @@ const RENDER = {
           loadWidget(w);
           return;
         }
+        const dn = e.target.closest('[data-kdens]');
+        if (dn) {
+          st.compact = dn.dataset.kdens === '1';
+          localStorageSet(`kk_c_${w.id}`, st.compact ? '1' : '0');
+          const list = $('.kk-list', el);
+          if (list) list.scrollTop = 0;
+          kkPaint(w, el);
+          return;
+        }
         const a = e.target.closest('[data-kact]');
         if (a) { e.preventDefault(); e.stopPropagation(); kkAct(w, el, st.items[Number(a.dataset.k)], a.dataset.kact); return; }
         const row = e.target.closest('.kk-item');
@@ -2328,6 +2371,23 @@ const RENDER = {
         }
         const sf = t.closest('[data-rsf]');
         if (sf) { st.sideUnread = sf.dataset.rsf === 'unread'; rdSave(w); rdPaint(w, el, ['side']); return; }
+        const dn = t.closest('[data-rdens]');
+        if (dn) {
+          const c = dn.dataset.rdens === '1';
+          if (c === !!st.compact) return;
+          // garder sous les yeux l'article sélectionné (ou le premier visible) en changeant d'affichage
+          const list = $('.rd-list', el);
+          const top0 = list.getBoundingClientRect().top;
+          const anchor = list.scrollTop > 0 ? ($('.rd-item.sel', list) || [...$$('.rd-item', list)].find(x => x.getBoundingClientRect().bottom > top0)) : null;
+          const k = anchor?.dataset.rk, delta = anchor ? anchor.getBoundingClientRect().top - top0 : 0;
+          st.compact = c;
+          rdSave(w);
+          rdPaint(w, el, ['bar', 'list']);
+          const again = k != null && $(`.rd-item[data-rk="${k}"]`, list);
+          if (again) list.scrollTop += again.getBoundingClientRect().top - top0 - Math.max(0, Math.min(delta, list.clientHeight - 40));
+          else list.scrollTop = 0;
+          return;
+        }
         const f = t.closest('[data-rf]');
         if (f) { if (f.dataset.rf !== st.filter) rdSwitch(w, el, { filter: f.dataset.rf }); return; }
         const row = t.closest('.rd-item');
