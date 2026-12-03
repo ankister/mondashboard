@@ -1216,3 +1216,18 @@ span.bk-run { border: 0; }
   .st-vol .st-val { font-size: 12px; }
   .st-vol .muted.small { font-size: 10.5px; white-space: nowrap; }
 }
+
+/* ---------- En-tête le plus compact possible : texte et boutons sur la même ligne, centrés ---------- */
+.app { padding-top: 8px; }
+header.top { align-items: center; flex-wrap: nowrap; gap: 12px; margin-bottom: 2px; min-height: 40px; }
+.greet { min-width: 0; }
+.greet h1 { font-size: 26px; line-height: 1.2; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-right { flex-direction: row; align-items: center; gap: 0; flex: none; }
+.top-actions { gap: 6px; }
+.top-actions .icon-btn { width: 34px; height: 32px; font-size: 16px; }
+@media (max-width: 759px) {
+  .app { padding-top: 6px; }
+  header.top { min-height: 36px; }
+  .greet h1 { font-size: 21px; }
+  .top-actions .icon-btn { width: 32px; height: 30px; font-size: 15px; }
+}

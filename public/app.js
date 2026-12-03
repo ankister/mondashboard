@@ -209,12 +209,6 @@ function greeting() {
   const h = new Date().getHours();
   return h < 5 ? 'Bonne nuit' : h < 18 ? 'Bonjour' : 'Bonsoir';
 }
-function dateLine() {
-  const d = new Date();
-  const s = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  return `${s.charAt(0).toUpperCase() + s.slice(1)} · ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
-}
-
 // téléphone : largeur réglable (Paramètres → Général, 760 px par défaut), même seuil pour la grille à une colonne.
 // Les règles CSS « max-width: 759px » de la feuille de style sont réécrites avec le seuil choisi.
 let MOBILE_W = 760;
@@ -252,7 +246,6 @@ function renderApp() {
         <h1>${st.greeting !== false ? `${greeting()}${S.session.user ? ` <span class="accent">${esc(S.session.user)}</span>` : ''} !` : esc(st.title)}</h1>
       </div>
       <div class="top-right">
-        <div class="date" id="clock">${esc(dateLine())}</div>
         <div class="top-actions">
           <button class="btn icon-btn mode-btn" data-act="mode" title="Mode : ${esc(MODE_LABEL[currentMode()])}${deviceMode() ? ' (cet appareil)' : ''} — cliquer pour changer" aria-label="Mode clair / sombre">${MODE_ICON[currentMode()]}</button>
           ${canEdit() ? `
@@ -286,7 +279,6 @@ function renderApp() {
   </div>`;
   bindApp();
   if (p) { initGrid(p); p.widgets.filter(shown).forEach(startWidget); }
-  S.timers.push(setInterval(() => { const c = $('#clock'); if (c) c.textContent = dateLine(); }, 20000));
 }
 
 const WIDTHS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
