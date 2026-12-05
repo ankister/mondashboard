@@ -18,6 +18,7 @@ import { agentRoutes } from './lib/agentSetup.js';
 import { lastSeen } from './lib/integrations/agent.js';
 import { cleanTheme, themeCss, themeMeta } from './lib/themes.js';
 import { applySmartAck, setSmartAck } from './lib/smartAck.js';
+import { filesRoutes } from './lib/files.js';
 
 const PORT = Number(process.env.PORT || 3080);
 const PKG = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
@@ -345,6 +346,12 @@ async function widgetData(w) {
       }));
       return { machines: machines.filter(Boolean), errors };
     }
+    case 'files': {
+      // machines de l'explorateur (le contenu des dossiers est chargé à la demande par /api/files)
+      if (!w.integrations?.length) return { empty: true };
+      const machines = w.integrations.map(getIntegration).filter(it => INTEGRATIONS[it?.type]?.files).map(it => ({ id: it.id, name: it.name }));
+      return { machines };
+    }
     case 'reader': {
       if (!w.integrations?.length) return { empty: true };
       const { results, errors } = await fromIntegrations(w, 'reader');
@@ -488,6 +495,9 @@ app.post('/api/share/publish', requireAdmin, wrap(async req => {
     catch (e) { return { id: p.id, ok: false, error: e.message }; }
   }));
 }));
+
+// ---------- Explorateur de fichiers (WebDAV) ----------
+filesRoutes(app, { requireAdmin, wrap, bad });
 
 // ---------- Agent (push, installation) ----------
 agentRoutes(app, { requireAdmin, wrap, bad });

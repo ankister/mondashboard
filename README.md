@@ -19,7 +19,7 @@ Machines, conteneurs Docker, médias, réseau, sauvegardes, domotique, actualit�
 
 ## ✨ Fonctionnalités
 
-- **22 widgets** : machines, stockage en camemberts, Docker, Plex / Jellyfin, torrents, AdGuard Home, Nginx Proxy Manager, Uptime Kuma, sauvegardes, Home Assistant, lecteur RSS, calendrier, météo, cours de bourse, recherche… ([liste complète](#-les-widgets))
+- **23 widgets** : machines, stockage en camemberts, Docker, Plex / Jellyfin, torrents, AdGuard Home, Nginx Proxy Manager, Uptime Kuma, sauvegardes, Home Assistant, lecteur RSS, explorateur de fichiers WebDAV, calendrier, météo, cours de bourse, recherche… ([liste complète](#-les-widgets))
 - **Un agent léger** pour chaque machine Linux : CPU, RAM, GPU Nvidia, SMART réel, mises à jour apt / Unraid / images Docker, pilotage des conteneurs. Installation en une commande, depuis l'interface.
 - **Pilotage** : démarrer / arrêter un conteneur, allumer une lumière, mettre AdGuard en pause, désactiver un hôte proxy, lancer une sauvegarde, ajouter un torrent.
 - **Mise en page à la souris** : onglets avec icônes, grille de 12 colonnes, glisser-déposer, redimensionnement, hauteur automatique, widgets ancrés.
@@ -61,6 +61,12 @@ Les entités Home Assistant en tuiles ou en liste : lumières avec variateur, pr
 Un vrai lecteur FreshRSS intégré : catégories, flux, non lus, favoris, recherche, raccourcis clavier, lecture de l'article dans la page et partage vers Mastodon, Bluesky, Threads ou X.
 
 ![Onglet Lecture](docs/images/lecture.png)
+
+### Fichiers
+
+Un explorateur de fichiers WebDAV en deux colonnes, avec une machine au choix dans chaque colonne (Nextcloud, rclone, SFTPGo, Synology…). On peut créer des dossiers, envoyer des fichiers depuis l'ordinateur, renommer, télécharger et supprimer. La copie et le déplacement fonctionnent d'une colonne à l'autre, y compris entre deux machines, avec une barre d'avancement. Les images, vidéos, sons, PDF et fichiers texte s'ouvrent dans la page. Le glisser-déposer et les raccourcis clavier (F5 copier, F6 déplacer, F2 renommer, F7 nouveau dossier) sont pris en charge. Pour activer l'onglet : ✎ → « ＋ Onglet » → « Explorateur de fichiers (WebDAV) en pleine page » ; pour le désactiver, supprime l'onglet.
+
+![Onglet Fichiers](docs/images/fichiers.png)
 
 ### Médias
 
@@ -109,6 +115,7 @@ Barre de recherche avec DuckDuckGo, Google, Bing, Qwant, Ecosia, Brave, Startpag
 | **Flux RSS** | Derniers articles, non lus | FreshRSS, flux RSS / Atom |
 | **Lecteur RSS (FreshRSS)** | Lecteur complet avec partage sur les réseaux sociaux | FreshRSS |
 | **Karakeep (à lire)** | Articles enregistrés pour plus tard, lecture dans la page, archivage et favoris | Karakeep |
+| **Explorateur de fichiers (WebDAV)** | Une ou deux colonnes, copie et déplacement entre machines, envoi, aperçu | WebDAV (Nextcloud, rclone, SFTPGo…) |
 | **Umami** | Visiteurs, vues et visiteurs en ligne de tes sites | Umami |
 
 Ajoute un widget en mode **✎ Modifier** → « ＋ Ajouter un widget » :
@@ -289,6 +296,7 @@ Tu préfères une stack (Dockhand, Compose Manager, Portainer…) ? Déplie « I
 | **Umami** | URL et identifiants, ou une clé API |
 | **Karakeep** | URL et une clé d'API (profil → Paramètres → Clés d'API) ; sert aussi au bouton « Lire plus tard » du lecteur RSS |
 | **Mastodon, Bluesky, Threads, X** | Pour partager les articles du lecteur RSS : jeton ou mot de passe d'application de ton compte |
+| **WebDAV (fichiers)** | Une intégration par machine : adresse WebDAV (racine affichée), utilisateur et mot de passe. Nextcloud : `https://cloud.exemple.fr/remote.php/dav/files/<utilisateur>` avec un mot de passe d'application. Ailleurs : un serveur WebDAV (rclone serve webdav, SFTPGo, nginx dav…) |
 | **Glances**, **Docker socket-proxy** | Alternatives à l'agent si tu les utilises déjà |
 
 Météo (Open-Meteo), cours (Yahoo Finance), disponibilité et recherche ne demandent aucune intégration.
@@ -311,6 +319,7 @@ Météo (Open-Meteo), cours (Yahoo Finance), disponibilité et recherche ne dema
 - **Mode push** : une action sur un conteneur est exécutée au prochain contact de l'agent (jusqu'à 10 s).
 - **Rafraîchissement** : interrogation périodique (intervalle réglable par widget), pas de WebSocket.
 - **Icônes des favoris** : le serveur les cherche une fois (CDN jsDelivr, puis icône du site) et les garde 30 jours dans `data/icons` ; il lui faut un accès Internet pour le catalogue.
+- **Explorateur de fichiers** : réservé à l'administrateur connecté. Les dossiers ne se téléchargent pas d'un bloc. Une suppression passe par WebDAV : selon le serveur, il n'y a pas de corbeille. Entre deux machines, les fichiers passent en flux par le serveur du dashboard (rien n'est stocké). Derrière un proxy inverse, augmente la taille maximale des envois (`client_max_body_size` sous nginx) pour les gros fichiers.
 - **Cours** : l'API de graphiques de Yahoo Finance n'est pas officielle et peut changer.
 
 ## 🛠️ Ajouter une intégration

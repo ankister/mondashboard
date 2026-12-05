@@ -481,7 +481,7 @@ function widgetShell(w) {
   return `
   <div class="grid-stack-item" gs-id="${w.id}" gs-min-w="2" gs-min-h="6" gs-w="${w.w}" gs-h="${h > 0 ? rowsFor(h) : 12}" ${pos} ${w.anchor ? `data-anchor="${esc(w.anchor.id)}:${w.anchor.edge}"` : ''} ${h ? '' : 'gs-size-to-content="true"'} ${align ? 'data-align="1"' : ''}>
   <div class="grid-stack-item-content">
-  <section class="widget ${w.hideTitle ? 'no-title' : ''} ${w.type === 'bookmarks' || (tcfg && !tcfg.card) || (w.type === 'search' && !w.config?.card) ? 'bare' : ''} ${tcfg || (w.type === 'search' && !w.config?.card) ? 'title-w' : ''} ${w.type === 'reader' ? 'rd-w' : ''} ${h ? 'fixed-h' : ''}" data-wid="${w.id}">
+  <section class="widget ${w.hideTitle ? 'no-title' : ''} ${w.type === 'bookmarks' || (tcfg && !tcfg.card) || (w.type === 'search' && !w.config?.card) ? 'bare' : ''} ${tcfg || (w.type === 'search' && !w.config?.card) ? 'title-w' : ''} ${w.type === 'reader' || w.type === 'files' ? 'rd-w' : ''} ${h ? 'fixed-h' : ''}" data-wid="${w.id}">
     <div class="w-head">
       ${S.edit ? '<span class="iconbtn handle" title="Glisser pour déplacer">⠿</span>' : ''}
       <div class="w-title">${esc(w.title)}${S.edit && w.hideMobile ? ' <span class="w-badge" title="Masqué sur téléphone">📵 masqué</span>' : ''}</div>
@@ -1734,8 +1734,548 @@ function rdKeys() {
   });
 }
 
+// ---------- explorateur de fichiers (WebDAV) : une ou deux colonnes, plusieurs machines ----------
+// Le contenu des dossiers est chargé à la demande (/api/files/…) ; copier / déplacer va d'une colonne à l'autre,
+// y compris entre deux machines différentes (le fichier passe alors en flux par le serveur du dashboard).
+const FM = {};
+function fmState(w) {
+  if (FM[w.id]) return FM[w.id];
+  let saved = {};
+  try { saved = JSON.parse(localStorageGet(`fm_${w.id}`) || '{}'); } catch { /* réglage illisible */ }
+  const pane = (p = {}) => ({ src: p.src || '', path: p.path || '/', sort: ['name', 'size', 'mtime'].includes(p.sort) ? p.sort : 'name', desc: !!p.desc, items: null, view: [], sel: new Set(), anchor: null, loading: false, err: '', free: null, q: '', seq: 0 });
+  return (FM[w.id] = { panes: [pane(saved.p?.[0]), pane(saved.p?.[1])], active: saved.a === 1 ? 1 : 0, machines: [], ready: false, busy: false });
+}
+function fmSave(w) {
+  const st = FM[w.id];
+  localStorageSet(`fm_${w.id}`, JSON.stringify({ a: st.active, p: st.panes.map(p => ({ src: p.src, path: p.path, sort: p.sort, desc: p.desc })) }));
+}
+const fmDual = w => w.config?.dual !== false;
+const fmUrl = (w, path, q) => `/api/files/${pageOf(w)}/${w.id}${path}?${new URLSearchParams(q)}`;
+const fmApi = (w, path, q, opts) => api(fmUrl(w, path, q).slice(4), opts);
+const fmJoin = (dir, name) => `${dir.replace(/\/+$/, '')}/${name}`;
+const fmParent = p => p.replace(/\/[^/]+\/?$/, '') || '/';
+const fmName = (st, id) => st.machines.find(m => m.id === id)?.name || '?';
+const fmExt = n => (/\.([^.]+)$/.exec(n)?.[1] || '').toLowerCase();
+const FM_ICONS = [
+  [/^(jpe?g|png|gif|webp|avif|bmp|svg|heic|tiff?|raw|cr2|nef|arw|dng)$/, 'file-image', '#c084fc'],
+  [/^(mp4|mkv|avi|mov|m4v|webm|wmv|ts|ogv|mpe?g)$/, 'file-video', '#f472b6'],
+  [/^(mp3|flac|m4a|aac|ogg|oga|wav|opus|m3u8?)$/, 'file-music', '#fb923c'],
+  [/^(zip|rar|7z|tar|gz|tgz|bz2|xz|zst|iso|img)$/, 'file-archive', '#eab308'],
+  [/^pdf$/, 'file-text', '#f87171'],
+  [/^(xlsx?|ods|csv)$/, 'file-spreadsheet', '#4ade80'],
+  [/^(docx?|odt|rtf|txt|md|nfo|log|pages)$/, 'file-text', '#60a5fa'],
+  [/^(js|mjs|ts|py|sh|json|ya?ml|toml|ini|conf|env|xml|html?|css|php|go|rs|c|cpp|h|java|sql|lua)$/, 'file-code', '#2dd4bf'],
+  [/^(dwg|dxf|dwf|ifc|skp|stl|3mf|gcode)$/, 'file-axis-3d', '#a3e635']
+];
+function fmIcon(i) {
+  if (i.dir) return `<span class="lic fm-ic dir" style="--i:url('/icons/lucide/folder.svg')"></span>`;
+  const e = fmExt(i.name);
+  const [, ic, col] = FM_ICONS.find(([re]) => re.test(e)) || [0, 'file', ''];
+  return `<span class="lic fm-ic" style="--i:url('/icons/lucide/${ic}.svg')${col ? `;color:${col}` : ''}"></span>`;
+}
+// aperçu dans la page : images, vidéos, sons, PDF et texte
+const fmKind = n => {
+  const e = fmExt(n);
+  if (/^(jpe?g|png|gif|webp|avif|bmp|svg)$/.test(e)) return 'image';
+  if (/^(mp4|m4v|webm|ogv)$/.test(e)) return 'video';
+  if (/^(mp3|m4a|ogg|oga|wav|flac|aac)$/.test(e)) return 'audio';
+  if (e === 'pdf') return 'pdf';
+  if (/^(txt|md|log|csv|json|ya?ml|xml|conf|ini|env|sh|js|py|html?|css|toml|nfo|srt|m3u8?)$/.test(e) || /^(\.env|dockerfile|readme)$/i.test(n)) return 'text';
+  return '';
+};
+const fmDate = iso => (iso ? new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '');
+const fmLic = (n, cls = '') => `<span class="lic ${cls}" style="--i:url('/icons/lucide/${n}.svg')"></span>`;
+
+function fmShell(w) {
+  const st = fmState(w), dual = fmDual(w);
+  const opt = id => st.machines.map(m => `<option value="${esc(m.id)}" ${m.id === id ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+  const pane = i => `<div class="fm-pane ${st.active === i ? 'on' : ''}" data-pane="${i}">
+      <div class="fm-ph">
+        <label class="fm-src" title="Machine">${fmLic('hard-drive')}<select data-fsrc>${opt(st.panes[i].src)}</select></label>
+        <button type="button" class="iconbtn" data-fcd=".." title="Dossier parent (Retour arrière)">${fmLic('corner-left-up')}</button>
+        <nav class="fm-crumbs"></nav>
+        <input class="fm-q" data-fq type="search" placeholder="Filtrer…" aria-label="Filtrer ce dossier">
+      </div>
+      <div class="fm-head"><span class="fm-ckh"><input type="checkbox" data-fall title="Tout sélectionner"></span>
+        <button type="button" data-fsort="name">Nom</button><button type="button" data-fsort="size">Taille</button><button type="button" data-fsort="mtime">Modifié</button></div>
+      <div class="fm-list" tabindex="0"></div>
+      <div class="fm-foot"></div>
+    </div>`;
+  return `<div class="fm ${dual ? 'dual' : 'single'}" tabindex="-1">
+    <div class="fm-bar">
+      <div class="fm-title">${fmLic('folder-open')}<b>${esc(w.title)}</b></div>
+      ${dual ? `<div class="fm-switch">${[0, 1].map(i => `<button type="button" data-fsw="${i}" class="${st.active === i ? 'on' : ''}"></button>`).join('')}</div>` : ''}
+      <div class="fm-ops">
+        <button type="button" class="btn sm" data-fop="mkdir" title="Nouveau dossier (F7)">${fmLic('folder-plus')}<span class="lbl"> Dossier</span></button>
+        <button type="button" class="btn sm" data-fop="upload" title="Envoyer des fichiers ici (ou glisse-les dans la colonne)">${fmLic('upload')}<span class="lbl"> Envoyer</span></button>
+        <span class="fm-sep"></span>
+        ${dual ? `<button type="button" class="btn sm" data-fop="copy">${fmLic('copy')}<span class="lbl"> Copier</span><span class="fm-dir"></span></button>
+        <button type="button" class="btn sm" data-fop="move">${fmLic('folder-input')}<span class="lbl"> Déplacer</span><span class="fm-dir"></span></button>` : ''}
+        <button type="button" class="btn sm" data-fop="rename" title="Renommer (F2)">${fmLic('pencil')}<span class="lbl"> Renommer</span></button>
+        <button type="button" class="btn sm" data-fop="download" title="Télécharger">${fmLic('download')}<span class="lbl"> Télécharger</span></button>
+        <button type="button" class="btn sm danger" data-fop="delete" title="Supprimer (Suppr)">${fmLic('trash-2')}<span class="lbl"> Supprimer</span></button>
+        <button type="button" class="btn sm" data-fop="refresh" title="Actualiser">${fmLic('refresh-cw')}</button>
+      </div>
+      <input type="file" multiple hidden data-fupload>
+    </div>
+    <div class="fm-job" hidden></div>
+    <div class="fm-panes">${pane(0)}${dual ? pane(1) : ''}</div>
+  </div>`;
+}
+
+// liste triée et filtrée d'une colonne
+function fmView(w, p) {
+  const cfg = w.config || {};
+  let items = (p.items || []).filter(i => cfg.showHidden || !i.name.startsWith('.'));
+  const q = p.q.trim().toLowerCase();
+  if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
+  const k = p.sort, dir = p.desc ? -1 : 1;
+  const coll = new Intl.Collator('fr', { numeric: true, sensitivity: 'base' });
+  items.sort((a, b) => {
+    if (cfg.foldersFirst !== false && a.dir !== b.dir) return a.dir ? -1 : 1;
+    const r = k === 'size' ? (a.size ?? -1) - (b.size ?? -1) : k === 'mtime' ? String(a.mtime || '').localeCompare(String(b.mtime || '')) : 0;
+    return (r || coll.compare(a.name, b.name)) * dir;
+  });
+  return items;
+}
+
+function fmPaintPane(w, el, i) {
+  const st = fmState(w), p = st.panes[i];
+  const pe = $(`.fm-pane[data-pane="${i}"]`, el);
+  if (!pe) return;
+  pe.classList.toggle('on', st.active === i);
+  const sel = $('[data-fsrc]', pe);
+  if (sel && sel.value !== p.src) sel.value = p.src;
+  // fil d'Ariane
+  const parts = p.path.split('/').filter(Boolean);
+  $('.fm-crumbs', pe).innerHTML = `<button type="button" data-fcd="/" class="${parts.length ? '' : 'cur'}">${esc(fmName(st, p.src))}</button>` +
+    parts.map((s, k) => `<span class="fm-cs">›</span><button type="button" data-fcd="${esc('/' + parts.slice(0, k + 1).join('/'))}" class="${k === parts.length - 1 ? 'cur' : ''}">${esc(s)}</button>`).join('');
+  $$('[data-fsort]', pe).forEach(b => { b.classList.toggle('on', b.dataset.fsort === p.sort); b.dataset.dir = p.sort === b.dataset.fsort ? (p.desc ? '↓' : '↑') : ''; });
+  p.view = fmView(w, p);
+  const list = $('.fm-list', pe);
+  if (p.err) list.innerHTML = `<div class="fm-msg"><span class="e">⚠</span>${esc(p.err)}<button type="button" class="btn sm" data-fop="refresh">Réessayer</button></div>`;
+  else if (!p.items) list.innerHTML = '<div class="fm-msg"><span class="spin"></span>Chargement…</div>';
+  else {
+    const rows = p.view.map((it, k) => `<div class="fm-row ${p.sel.has(it.name) ? 'sel' : ''} ${it.dir ? 'is-dir' : ''}" data-k="${k}" draggable="true" title="${esc(it.name)}">
+        <span class="fm-ck"><input type="checkbox" tabindex="-1" ${p.sel.has(it.name) ? 'checked' : ''}></span>
+        <span class="fm-nm">${fmIcon(it)}<span>${esc(it.name)}</span></span>
+        <span class="fm-sz">${it.dir ? (it.size != null ? fmtBytes(it.size) : '') : fmtBytes(it.size)}</span>
+        <span class="fm-dt">${fmDate(it.mtime)}</span></div>`).join('');
+    const up = p.path !== '/' && !p.q ? `<div class="fm-row fm-up" data-up="1"><span class="fm-ck"></span><span class="fm-nm">${fmLic('corner-left-up', 'fm-ic')}<span>..</span></span><span class="fm-sz"></span><span class="fm-dt"></span></div>` : '';
+    list.innerHTML = up + (rows || `<div class="fm-msg small">${p.q ? 'Aucun élément ne correspond au filtre' : 'Dossier vide'}${p.q ? '' : ' — glisse des fichiers ici pour les envoyer'}</div>`);
+  }
+  if (p.loading && p.items) list.classList.add('dim'); else list.classList.remove('dim');
+  fmPaintSel(w, el, i);
+}
+// sélection seule : les lignes ne sont pas recréées (sinon un double-clic tomberait sur une ligne remplacée)
+function fmPaintSel(w, el, i) {
+  const st = fmState(w), p = st.panes[i];
+  const pe = $(`.fm-pane[data-pane="${i}"]`, el);
+  if (!pe) return;
+  $$('.fm-row[data-k]', pe).forEach(r => {
+    const on = p.sel.has(p.view[Number(r.dataset.k)]?.name);
+    r.classList.toggle('sel', on);
+    const c = $('input', r);
+    if (c) c.checked = on;
+  });
+  const all = $('[data-fall]', pe);
+  all.checked = p.view.length > 0 && p.view.every(x => p.sel.has(x.name));
+  all.indeterminate = !all.checked && p.view.some(x => p.sel.has(x.name));
+  // pied : nombre d'éléments, sélection, espace libre
+  const dirs = p.view.filter(x => x.dir).length;
+  const chosen = p.view.filter(x => p.sel.has(x.name));
+  const selSize = chosen.reduce((s, x) => s + (x.dir ? 0 : x.size || 0), 0);
+  $('.fm-foot', pe).innerHTML = p.items ? `<span>${dirs} dossier${dirs > 1 ? 's' : ''} · ${p.view.length - dirs} fichier${p.view.length - dirs > 1 ? 's' : ''}</span>
+    ${chosen.length ? `<span class="fm-selinfo">${chosen.length} sélectionné${chosen.length > 1 ? 's' : ''}${selSize ? ` · ${fmtBytes(selSize)}` : ''}</span>` : ''}
+    ${p.free != null ? `<span class="fm-free">${fmtBytes(p.free)} libres</span>` : ''}` : '';
+  fmPaintBar(w, el);
+}
+
+// boutons de la barre selon la colonne active et sa sélection
+function fmPaintBar(w, el) {
+  const st = fmState(w), p = st.panes[st.active], o = st.panes[1 - st.active];
+  const chosen = (p.view || []).filter(x => p.sel.has(x.name));
+  const dis = (op, v) => { const b = $(`[data-fop="${op}"]`, el); if (b) b.disabled = v; };
+  const ok = !!p.items && !p.err && !st.busy;
+  dis('mkdir', !ok); dis('upload', !ok);
+  dis('rename', !ok || chosen.length !== 1);
+  dis('delete', !ok || !chosen.length);
+  dis('download', !ok || !chosen.some(x => !x.dir));
+  const target = `${fmName(st, o.src)} : ${o.path}`;
+  for (const op of ['copy', 'move']) {
+    const b = $(`[data-fop="${op}"]`, el);
+    if (!b) continue;
+    b.disabled = !ok || !chosen.length || !o.items || (o.src === p.src && o.path === p.path);
+    b.title = `${op === 'copy' ? 'Copier' : 'Déplacer'} la sélection vers l'autre colonne (${target}) — ${op === 'copy' ? 'F5' : 'F6'}`;
+    $('.fm-dir', b).textContent = st.active === 0 ? ' →' : ' ←';
+  }
+  $$('[data-fsw]', el).forEach(b => {
+    const i = Number(b.dataset.fsw);
+    b.classList.toggle('on', st.active === i);
+    b.innerHTML = `${fmLic(i ? 'panel-right' : 'panel-left')} ${esc(fmName(st, st.panes[i].src))}`;
+  });
+}
+
+async function fmLoad(w, el, i, keepSel = true) {
+  const st = fmState(w), p = st.panes[i];
+  if (!p.src) return;
+  const seq = ++p.seq;
+  p.loading = true;
+  if (!keepSel) { p.items = null; p.sel = new Set(); p.anchor = null; }
+  fmPaintPane(w, el, i);
+  try {
+    const r = await fmApi(w, '/ls', { src: p.src, path: p.path });
+    if (seq !== p.seq) return;
+    Object.assign(p, { items: r.items, path: r.path, free: r.free, err: '' });
+    const names = new Set(r.items.map(x => x.name));
+    p.sel = new Set([...p.sel].filter(n => names.has(n)));
+  } catch (e) {
+    if (seq !== p.seq) return;
+    if (e.status === 401 && !canEdit()) e.message = 'Connexion requise pour parcourir les fichiers';
+    // dossier disparu : on remonte à la racine
+    if (e.status === 404 && p.path !== '/') { p.path = fmParent(p.path); fmSave(w); p.loading = false; return fmLoad(w, el, i, false); }
+    Object.assign(p, { items: null, err: e.message });
+  }
+  p.loading = false;
+  fmPaintPane(w, el, i);
+}
+function fmCd(w, el, i, path) {
+  const p = fmState(w).panes[i];
+  p.path = path || '/';
+  p.q = '';
+  const q = $(`.fm-pane[data-pane="${i}"] [data-fq]`, el);
+  if (q) q.value = '';
+  fmSave(w);
+  return fmLoad(w, el, i, false);
+}
+function fmActivate(w, el, i) {
+  const st = fmState(w);
+  if (st.active === i) return;
+  st.active = i;
+  fmSave(w);
+  $$('.fm-pane', el).forEach(x => x.classList.toggle('on', Number(x.dataset.pane) === i));
+  fmPaintBar(w, el);
+}
+const fmChosen = p => (p.view || []).filter(x => p.sel.has(x.name));
+
+// barre de progression (envois, copies)
+function fmJob(el, html) {
+  const j = $('.fm-job', el);
+  if (!j) return;
+  j.hidden = !html;
+  j.innerHTML = html || '';
+}
+const fmBar = (label, done, total, extra = '') => `<div class="fm-jl"><span class="spin"></span><span class="fm-jt">${label}</span><span class="muted small">${extra}</span></div>
+  <div class="fm-jb"><i style="width:${total ? Math.min(100, (done / total) * 100).toFixed(1) : 100}%" class="${total ? '' : 'indet'}"></i></div>`;
+
+async function fmMkdir(w, el) {
+  const st = fmState(w), i = st.active, p = st.panes[i];
+  const name = prompt(`Nouveau dossier dans ${fmName(st, p.src)} : ${p.path}`, 'Nouveau dossier');
+  if (!name?.trim()) return;
+  try {
+    await fmApi(w, '/op', {}, { method: 'POST', body: { op: 'mkdir', src: p.src, dir: p.path, name: name.trim() } });
+    p.sel = new Set([name.trim()]);
+    await fmLoad(w, el, i);
+    toast('Dossier créé');
+  } catch (e) { toast(e.message, true); }
+}
+async function fmRename(w, el) {
+  const st = fmState(w), i = st.active, p = st.panes[i];
+  const [it] = fmChosen(p);
+  if (!it) return;
+  const name = prompt('Nouveau nom', it.name);
+  if (!name?.trim() || name.trim() === it.name) return;
+  try {
+    await fmApi(w, '/op', {}, { method: 'POST', body: { op: 'rename', src: p.src, dir: p.path, from: it.name, name: name.trim(), isDir: it.dir } });
+    p.sel = new Set([name.trim()]);
+    await fmLoad(w, el, i);
+  } catch (e) { toast(e.message, true); }
+}
+async function fmDelete(w, el) {
+  const st = fmState(w), i = st.active, p = st.panes[i];
+  const items = fmChosen(p);
+  if (!items.length) return;
+  const dirs = items.filter(x => x.dir).length;
+  const what = items.length === 1 ? `« ${items[0].name} »${items[0].dir ? ' et tout son contenu' : ''}` : `ces ${items.length} éléments${dirs ? ` (dont ${dirs} dossier${dirs > 1 ? 's' : ''} avec leur contenu)` : ''}`;
+  if (w.config?.confirmDelete !== false && !confirm(`Supprimer ${what} sur ${fmName(st, p.src)} ?\n\n${items.slice(0, 12).map(x => (x.dir ? '📁 ' : '· ') + x.name).join('\n')}${items.length > 12 ? '\n…' : ''}\n\nAttention : selon le serveur, il n'y a pas de corbeille.`)) return;
+  st.busy = true; fmPaintBar(w, el);
+  fmJob(el, fmBar(`Suppression de ${items.length} élément${items.length > 1 ? 's' : ''}…`, 0, 0));
+  try {
+    const r = await fmApi(w, '/op', {}, { method: 'POST', body: { op: 'delete', src: p.src, dir: p.path, items: items.map(x => ({ name: x.name, dir: x.dir })) } });
+    if (r.errors?.length) toast(r.errors.map(e => `${e.name} : ${e.error}`).join(' · '), true);
+    else toast(`${items.length} élément${items.length > 1 ? 's' : ''} supprimé${items.length > 1 ? 's' : ''}`);
+  } catch (e) { toast(e.message, true); }
+  st.busy = false;
+  fmJob(el, '');
+  p.sel = new Set();
+  await fmLoad(w, el, i);
+  fmRefreshTwin(w, el, i);
+}
+// l'autre colonne affiche le même dossier : on l'actualise aussi
+function fmRefreshTwin(w, el, i) {
+  const st = fmState(w), a = st.panes[i], b = st.panes[1 - i];
+  if (fmDual(w) && b.src === a.src && b.path === a.path) fmLoad(w, el, 1 - i);
+}
+
+function fmDownload(w) {
+  const st = fmState(w), p = st.panes[st.active];
+  const files = fmChosen(p).filter(x => !x.dir);
+  if (fmChosen(p).some(x => x.dir)) toast('Les dossiers ne se téléchargent pas d\'un bloc : seuls les fichiers sélectionnés sont téléchargés');
+  files.forEach((f, k) => setTimeout(() => {
+    const a = document.createElement('a');
+    a.href = fmUrl(w, '/get', { src: p.src, path: fmJoin(p.path, f.name), dl: '1' });
+    a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }, k * 400));
+}
+
+// copie / déplacement vers l'autre colonne (tâche suivie côté serveur)
+async function fmTransfer(w, el, op, items, fromI) {
+  const st = fmState(w);
+  fromI ??= st.active;
+  const a = st.panes[fromI], b = st.panes[1 - fromI];
+  items ??= fmChosen(a);
+  if (!items.length || st.busy || !b.items) return;
+  const body = { op, from: { src: a.src, dir: a.path }, to: { src: b.src, dir: b.path }, items: items.map(x => ({ name: x.name, dir: x.dir, size: x.size })) };
+  const verb = op === 'move' ? 'Déplacement' : 'Copie';
+  st.busy = true; fmPaintBar(w, el);
+  try {
+    let r = await fmApi(w, '/transfer', {}, { method: 'POST', body });
+    if (r.conflicts) {
+      if (!confirm(`Déjà présent dans ${fmName(st, b.src)} : ${b.path}\n\n${r.conflicts.slice(0, 12).join('\n')}${r.conflicts.length > 12 ? '\n…' : ''}\n\nRemplacer ${r.conflicts.length > 1 ? 'ces éléments' : 'cet élément'} ?`)) { st.busy = false; fmPaintBar(w, el); return; }
+      r = await fmApi(w, '/transfer', {}, { method: 'POST', body: { ...body, overwrite: true } });
+    }
+    let j = r.job;
+    const label = `${verb} de ${items.length === 1 ? `« ${esc(items[0].name)} »` : `${items.length} éléments`} vers ${esc(fmName(st, b.src))} : ${esc(b.path)}`;
+    while (!j.finished) {
+      fmJob(el, fmBar(label, j.total ? j.bytes : j.done, j.total || (items.length > 1 ? items.length : 0),
+        `${j.current ? esc(j.current) + ' · ' : ''}${j.total ? `${fmtBytes(j.bytes)} / ${fmtBytes(j.total)}` : j.bytes ? `${fmtBytes(j.bytes)} copiés` : ''}`));
+      await new Promise(res => setTimeout(res, 700));
+      j = await api(`/files/jobs/${j.id}`);
+    }
+    if (j.errors.length) toast(`${verb} : ${j.errors.map(e => `${e.name} — ${e.error}`).join(' · ')}`, true);
+    else toast(`${verb} terminé${op === 'copy' ? 'e' : ''} (${items.length} élément${items.length > 1 ? 's' : ''})`);
+    b.sel = new Set(items.map(x => x.name));
+  } catch (e) { toast(e.message, true); }
+  st.busy = false;
+  fmJob(el, '');
+  if (op === 'move') a.sel = new Set();
+  await Promise.all([fmLoad(w, el, 0), fmDual(w) ? fmLoad(w, el, 1) : null]);
+}
+
+// envoi de fichiers depuis l'ordinateur (barre de progression réelle)
+async function fmUpload(w, el, i, files) {
+  const st = fmState(w), p = st.panes[i];
+  files = [...files].filter(f => f.size || f.type || /\./.test(f.name)); // ignore les dossiers glissés
+  if (!files.length || !p.items || st.busy) return;
+  const there = new Set(p.items.map(x => x.name));
+  const clash = files.filter(f => there.has(f.name));
+  if (clash.length && !confirm(`Déjà présent dans ${p.path} :\n\n${clash.slice(0, 12).map(f => f.name).join('\n')}\n\nRemplacer ?`)) return;
+  st.busy = true; fmPaintBar(w, el);
+  const total = files.reduce((s, f) => s + f.size, 0);
+  let done = 0;
+  const errors = [];
+  for (const [k, f] of files.entries()) {
+    try {
+      await new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest();
+        x.open('PUT', fmUrl(w, '/put', { src: p.src, dir: p.path, name: f.name }));
+        x.setRequestHeader('Content-Type', 'application/octet-stream');
+        x.upload.onprogress = e => fmJob(el, fmBar(`Envoi vers ${esc(fmName(st, p.src))} : ${esc(p.path)}`, done + e.loaded, total, `${esc(f.name)} (${k + 1}/${files.length}) · ${fmtBytes(done + e.loaded)} / ${fmtBytes(total)}`));
+        x.onload = () => { if (x.status < 300) resolve(); else { let m = `Erreur ${x.status}`; try { m = JSON.parse(x.responseText).error || m; } catch { /* réponse non JSON */ } reject(new Error(m)); } };
+        x.onerror = () => reject(new Error('Connexion interrompue'));
+        x.send(f);
+      });
+    } catch (e) { errors.push(`${f.name} : ${e.message}`); }
+    done += f.size;
+  }
+  st.busy = false;
+  fmJob(el, '');
+  if (errors.length) toast(errors.join(' · '), true); else toast(`${files.length} fichier${files.length > 1 ? 's' : ''} envoyé${files.length > 1 ? 's' : ''}`);
+  p.sel = new Set(files.map(f => f.name));
+  await fmLoad(w, el, i);
+  fmRefreshTwin(w, el, i);
+}
+
+// ouverture : dossier → on y entre ; fichier → aperçu si possible, sinon téléchargement
+function fmOpen(w, el, i, it) {
+  const st = fmState(w), p = st.panes[i];
+  if (it.dir) return fmCd(w, el, i, fmJoin(p.path, it.name));
+  const kind = fmKind(it.name);
+  if (!kind) { p.sel = new Set([it.name]); return fmDownload(w); }
+  fmPreview(w, el, i, it);
+}
+async function fmPreview(w, el, i, it) {
+  const st = fmState(w), p = st.panes[i];
+  const imgs = p.view.filter(x => !x.dir && fmKind(x.name) === 'image');
+  let cur = it;
+  const src = x => fmUrl(w, '/get', { src: p.src, path: fmJoin(p.path, x.name) });
+  const m = modal({ title: it.name, wide: true, body: '<div class="fm-pv"></div>',
+    footer: `<span class="muted small fm-pvi" style="margin-right:auto"></span>
+      <button class="btn" data-pv="-1" title="Précédente (←)">‹</button><button class="btn" data-pv="1" title="Suivante (→)">›</button>
+      <a class="btn" data-pvdl>${fmLic('download')} Télécharger</a><button class="btn primary" data-close2>Fermer</button>` });
+  m.el.classList.add('fm-ov');
+  const show = async x => {
+    cur = x;
+    $('h2', m.el).textContent = x.name;
+    $('.fm-pvi', m.el).textContent = `${fmtBytes(x.size)} · ${fmDate(x.mtime)}`;
+    $('[data-pvdl]', m.el).href = fmUrl(w, '/get', { src: p.src, path: fmJoin(p.path, x.name), dl: '1' });
+    const k = fmKind(x.name), box = $('.fm-pv', m.el);
+    const nav = k === 'image' && imgs.length > 1;
+    $$('[data-pv]', m.el).forEach(b => { b.hidden = !nav; });
+    if (k === 'image') box.innerHTML = `<img src="${esc(src(x))}" alt="">`;
+    else if (k === 'video') box.innerHTML = `<video src="${esc(src(x))}" controls autoplay playsinline></video>`;
+    else if (k === 'audio') box.innerHTML = `<audio src="${esc(src(x))}" controls autoplay></audio>`;
+    else if (k === 'pdf') box.innerHTML = `<iframe src="${esc(src(x))}" title="${esc(x.name)}"></iframe>`;
+    else {
+      box.innerHTML = '<div class="fm-msg"><span class="spin"></span>Chargement…</div>';
+      if (x.size > 2e6) { box.innerHTML = `<div class="fm-msg">Fichier texte trop gros pour l'aperçu (${fmtBytes(x.size)}) : télécharge-le.</div>`; return; }
+      try {
+        const r = await fetch(src(x), { credentials: 'same-origin' });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Erreur ${r.status}`);
+        const t = await r.text();
+        if (cur === x) box.innerHTML = `<pre class="fm-txt">${esc(t)}</pre>`;
+      } catch (e) { box.innerHTML = `<div class="fm-msg">⚠ ${esc(e.message)}</div>`; }
+    }
+  };
+  const step = d => { const k = imgs.indexOf(cur); if (k >= 0) show(imgs[(k + d + imgs.length) % imgs.length]); };
+  $$('[data-pv]', m.el).forEach(b => b.addEventListener('click', () => step(Number(b.dataset.pv))));
+  $('[data-close2]', m.el).onclick = m.close;
+  m.el.addEventListener('keydown', e => { if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); });
+  m.el.tabIndex = -1; m.el.focus();
+  show(it);
+}
+
+function fmSelect(w, el, i, k, e) {
+  const st = fmState(w), p = st.panes[i], it = p.view[k];
+  if (!it) return;
+  if (e?.shiftKey && p.anchor != null) {
+    const a = p.view.findIndex(x => x.name === p.anchor);
+    const [lo, hi] = a < 0 ? [k, k] : [Math.min(a, k), Math.max(a, k)];
+    if (!(e.ctrlKey || e.metaKey)) p.sel = new Set();
+    p.view.slice(lo, hi + 1).forEach(x => p.sel.add(x.name));
+  } else if (e?.ctrlKey || e?.metaKey || e?.toggle) {
+    if (p.sel.has(it.name)) p.sel.delete(it.name); else p.sel.add(it.name);
+    p.anchor = it.name;
+  } else { p.sel = new Set([it.name]); p.anchor = it.name; }
+  fmPaintSel(w, el, i);
+  $(`.fm-pane[data-pane="${i}"] .fm-row[data-k="${k}"]`, el)?.scrollIntoView({ block: 'nearest' });
+}
+
+function fmBind(w, el) {
+  const st = fmState(w);
+  const paneOf = t => { const pe = t.closest?.('.fm-pane'); return pe ? Number(pe.dataset.pane) : null; };
+  const coarse = matchMedia('(pointer: coarse)');
+  el.addEventListener('pointerdown', e => { const i = paneOf(e.target); if (i != null) fmActivate(w, el, i); });
+  el.addEventListener('focusin', e => { const i = paneOf(e.target); if (i != null) fmActivate(w, el, i); });
+  el.addEventListener('change', e => {
+    const s = e.target.closest('[data-fsrc]');
+    if (s) { const i = paneOf(s); st.panes[i].src = s.value; fmCd(w, el, i, '/'); fmPaintBar(w, el); return; }
+    const all = e.target.closest('[data-fall]');
+    if (all) { const p = st.panes[paneOf(all)]; p.sel = all.checked ? new Set(p.view.map(x => x.name)) : new Set(); fmPaintSel(w, el, paneOf(all)); return; }
+    const up = e.target.closest('[data-fupload]');
+    if (up) { fmUpload(w, el, st.active, up.files); up.value = ''; }
+  });
+  el.addEventListener('input', e => {
+    if (!e.target.matches('[data-fq]')) return;
+    const i = paneOf(e.target);
+    st.panes[i].q = e.target.value;
+    fmPaintPane(w, el, i);
+  });
+  el.addEventListener('click', e => {
+    const t = e.target, i = paneOf(t);
+    const op = t.closest('[data-fop]');
+    if (op && !op.disabled) {
+      const o = op.dataset.fop;
+      if (o === 'refresh') { fmLoad(w, el, 0); if (fmDual(w)) fmLoad(w, el, 1); }
+      else if (o === 'mkdir') fmMkdir(w, el);
+      else if (o === 'upload') $('[data-fupload]', el).click();
+      else if (o === 'rename') fmRename(w, el);
+      else if (o === 'delete') fmDelete(w, el);
+      else if (o === 'download') fmDownload(w);
+      else fmTransfer(w, el, o);
+      return;
+    }
+    const sw = t.closest('[data-fsw]');
+    if (sw) { fmActivate(w, el, Number(sw.dataset.fsw)); return; }
+    const cd = t.closest('[data-fcd]');
+    if (cd) { const p = st.panes[i]; fmCd(w, el, i, cd.dataset.fcd === '..' ? fmParent(p.path) : cd.dataset.fcd); return; }
+    const so = t.closest('[data-fsort]');
+    if (so) { const p = st.panes[i]; if (p.sort === so.dataset.fsort) p.desc = !p.desc; else { p.sort = so.dataset.fsort; p.desc = p.sort !== 'name'; } fmSave(w); fmPaintPane(w, el, i); return; }
+    const row = t.closest('.fm-row');
+    if (!row) { if (t.closest('.fm-list') && !e.ctrlKey && !e.shiftKey) { st.panes[i].sel = new Set(); fmPaintSel(w, el, i); } return; }
+    if (row.dataset.up) { fmCd(w, el, i, fmParent(st.panes[i].path)); return; }
+    const k = Number(row.dataset.k);
+    if (t.closest('.fm-ck')) { fmSelect(w, el, i, k, { toggle: true, shiftKey: e.shiftKey }); return; }
+    // écran tactile : un appui ouvre (la case à cocher sert à sélectionner)
+    if (coarse.matches && !e.shiftKey && !e.ctrlKey) { fmOpen(w, el, i, st.panes[i].view[k]); return; }
+    fmSelect(w, el, i, k, e);
+  });
+  el.addEventListener('dblclick', e => {
+    const row = e.target.closest('.fm-row');
+    if (!row || row.dataset.up || e.target.closest('.fm-ck') || coarse.matches) return;
+    const i = paneOf(row);
+    fmOpen(w, el, i, st.panes[i].view[Number(row.dataset.k)]);
+  });
+  el.addEventListener('keydown', e => {
+    if (e.target.matches('input, select, textarea') || $('.overlay')) return;
+    const i = st.active, p = st.panes[i];
+    const cur = p.view.findIndex(x => x.name === p.anchor);
+    const k = e.key;
+    const go = n => { e.preventDefault(); if (p.view.length) fmSelect(w, el, i, Math.max(0, Math.min(p.view.length - 1, n)), { shiftKey: e.shiftKey }); };
+    if (k === 'ArrowDown') go(cur + 1);
+    else if (k === 'ArrowUp') go(cur < 0 ? 0 : cur - 1);
+    else if (k === 'Home') go(0);
+    else if (k === 'End') go(p.view.length - 1);
+    else if (k === 'Enter' && p.view[cur]) { e.preventDefault(); fmOpen(w, el, i, p.view[cur]); }
+    else if (k === 'Backspace') { e.preventDefault(); if (p.path !== '/') fmCd(w, el, i, fmParent(p.path)); }
+    else if (k === 'Tab' && fmDual(w) && !e.shiftKey && !e.ctrlKey) { e.preventDefault(); fmActivate(w, el, 1 - i); $(`.fm-pane[data-pane="${1 - i}"] .fm-list`, el)?.focus(); }
+    else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'a') { e.preventDefault(); p.sel = new Set(p.view.map(x => x.name)); fmPaintSel(w, el, i); }
+    else if (k === 'Delete' && !$('[data-fop=delete]', el).disabled) { e.preventDefault(); fmDelete(w, el); }
+    else if (k === 'F2' && !$('[data-fop=rename]', el).disabled) { e.preventDefault(); fmRename(w, el); }
+    else if (k === 'F5' && fmDual(w)) { e.preventDefault(); if (!$('[data-fop=copy]', el).disabled) fmTransfer(w, el, 'copy'); }
+    else if (k === 'F6' && fmDual(w)) { e.preventDefault(); if (!$('[data-fop=move]', el).disabled) fmTransfer(w, el, 'move'); }
+    else if (k === 'F7') { e.preventDefault(); fmMkdir(w, el); }
+    else if (k === 'Escape' && p.sel.size) { p.sel = new Set(); fmPaintSel(w, el, i); }
+  });
+  // glisser-déposer : d'une colonne à l'autre (copie ; Maj = déplacement) ou depuis l'ordinateur (envoi)
+  el.addEventListener('dragstart', e => {
+    const row = e.target.closest?.('.fm-row');
+    if (!row || row.dataset.up) return;
+    const i = paneOf(row), p = st.panes[i], it = p.view[Number(row.dataset.k)];
+    if (!p.sel.has(it.name)) { p.sel = new Set([it.name]); fmPaintSel(w, el, i); }
+    e.dataTransfer.setData('application/x-fm', JSON.stringify({ w: w.id, i }));
+    e.dataTransfer.effectAllowed = 'copyMove';
+  });
+  el.addEventListener('dragover', e => {
+    const pe = e.target.closest?.('.fm-pane');
+    if (!pe) return;
+    const types = [...e.dataTransfer.types];
+    if (!types.includes('Files') && !types.includes('application/x-fm')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = e.shiftKey && types.includes('application/x-fm') ? 'move' : 'copy';
+    $$('.fm-pane.drop', el).forEach(x => x !== pe && x.classList.remove('drop'));
+    pe.classList.add('drop');
+  });
+  el.addEventListener('dragleave', e => { const pe = e.target.closest?.('.fm-pane'); if (pe && !pe.contains(e.relatedTarget)) pe.classList.remove('drop'); });
+  el.addEventListener('drop', e => {
+    const pe = e.target.closest?.('.fm-pane');
+    $$('.fm-pane.drop', el).forEach(x => x.classList.remove('drop'));
+    if (!pe) return;
+    e.preventDefault();
+    const to = Number(pe.dataset.pane);
+    const fm = e.dataTransfer.getData('application/x-fm');
+    if (fm) {
+      let d = {};
+      try { d = JSON.parse(fm); } catch { return; }
+      if (d.w !== w.id || d.i === to) return;
+      fmTransfer(w, el, e.shiftKey ? 'move' : 'copy', fmChosen(st.panes[d.i]), d.i);
+    } else if (e.dataTransfer.files?.length) fmUpload(w, el, to, e.dataTransfer.files);
+  });
+}
+
 // hauteur « pleine fenêtre » : le lecteur occupe l'écran sous les onglets
-const rdFill = w => w.type === 'reader' && w.config?.fill !== false;
+const rdFill = w => (w.type === 'reader' || w.type === 'files') && w.config?.fill !== false;
 function rdFillPx() {
   const g = $('#grid');
   const top = g ? g.getBoundingClientRect().top + window.scrollY : 190;
@@ -2505,6 +3045,30 @@ const RENDER = {
         st.items = st.items.map(i => (byId.has(i.id || i.link) ? { ...byId.get(i.id || i.link), read: i.read || byId.get(i.id || i.link).read } : i));
       }
       rssPaint(w, el, d.errors);
+      return undefined;
+    }
+  },
+
+  files: {
+    bind(w, el) { fmBind(w, el); },
+    dyn(d, w, el) {
+      const st = fmState(w);
+      st.machines = d.machines || [];
+      if (!canEdit()) return '<div class="empty">Connecte-toi pour parcourir les fichiers.</div>';
+      if (!st.machines.length) return '<div class="empty">Aucune machine WebDAV liée à cet explorateur. Ajoute-en dans ⚙ Paramètres → Intégrations (WebDAV), puis coche-les dans le ⚙ de l\'explorateur.</div>';
+      // machine retirée du widget : la colonne passe sur une machine encore liée
+      st.panes.forEach((p, i) => {
+        if (st.machines.some(m => m.id === p.src)) return;
+        Object.assign(p, { src: (st.machines[i] || st.machines[0]).id, path: '/', items: null, sel: new Set(), err: '' });
+      });
+      const dyn = $('.w-dyn', el);
+      const sig = `${st.machines.map(m => m.id + m.name).join('|')}|${fmDual(w)}|${w.title}`;
+      if (st.sig === sig && $('.fm', dyn)) return undefined; // rafraîchissement périodique : rien à refaire
+      st.sig = sig;
+      dyn.innerHTML = fmShell(w);
+      const n = fmDual(w) ? 2 : 1;
+      if (n === 1) st.active = 0;
+      for (let i = 0; i < n; i++) { fmPaintPane(w, el, i); fmLoad(w, el, i); }
       return undefined;
     }
   },
@@ -3643,10 +4207,15 @@ function editTab(pg) {
       ${pg ? '' : `<label>Contenu de départ<select name="tpl">
         <option value="">Onglet vide</option>
         <option value="reader">Lecteur RSS (FreshRSS) en pleine page</option>
+        <option value="files">Explorateur de fichiers (WebDAV) en pleine page</option>
       </select></label>
-      <div class="help" data-tplhelp hidden>${(() => {
+      <div class="help" data-tplhelp="reader" hidden>${(() => {
         const n = S.integrations.filter(i => S.meta.integrations[i.type]?.provides.includes('reader')).length;
         return n ? 'Le lecteur sera branché sur ta première intégration FreshRSS (modifiable avec ⚙).' : 'Aucune intégration FreshRSS pour l\'instant : ajoute-la dans ⚙ Paramètres → Intégrations, puis choisis-la dans le ⚙ du lecteur.';
+      })()}</div>
+      <div class="help" data-tplhelp="files" hidden>${(() => {
+        const n = S.integrations.filter(i => S.meta.integrations[i.type]?.provides.includes('files')).length;
+        return n ? `L'explorateur sera branché sur ${n > 1 ? `tes ${n} machines WebDAV` : 'ta machine WebDAV'} (modifiable avec ⚙), en deux colonnes. Pour le désactiver plus tard, supprime simplement l'onglet.` : 'Aucune machine WebDAV pour l\'instant : ajoute-en dans ⚙ Paramètres → Intégrations (WebDAV, une par machine), puis coche-les dans le ⚙ de l\'explorateur.';
       })()}</div>`}</form>`,
     footer: `${pg ? '<button class="btn danger" data-del style="margin-right:auto">Supprimer l\'onglet</button>' : ''}
       <button class="btn" data-close2>Annuler</button><button class="btn primary" data-ok>Enregistrer</button>`
@@ -3654,9 +4223,13 @@ function editTab(pg) {
   $('[data-close2]', m.el).onclick = m.close;
   const tpl = $('[name=tpl]', m.el);
   tpl?.addEventListener('change', () => {
-    $('[data-tplhelp]', m.el).hidden = !tpl.value;
+    $$('[data-tplhelp]', m.el).forEach(h => { h.hidden = h.dataset.tplhelp !== tpl.value; });
     const n = $('[name=name]', m.el), ic = $('[name=icon]', m.el);
-    if (tpl.value === 'reader') { if (!n.value.trim()) n.value = 'Lecture'; if (!ic.value.trim()) { ic.value = 'lucide:book-open'; $('[data-iconpick]', m.el).innerHTML = symHtml(ic.value) + '<span class="small muted">Choisir…</span>'; } }
+    const def = { reader: ['Lecture', 'lucide:book-open'], files: ['Fichiers', 'lucide:folder-open'] }[tpl.value];
+    if (def) {
+      if (!n.value.trim() || ['Lecture', 'Fichiers'].includes(n.value.trim())) n.value = def[0];
+      if (!ic.value.trim() || ['lucide:book-open', 'lucide:folder-open'].includes(ic.value)) { ic.value = def[1]; $('[data-iconpick]', m.el).innerHTML = symHtml(ic.value) + '<span class="small muted">Choisir…</span>'; }
+    }
   });
   bindIconPick(m.el);
   $('[data-ok]', m.el).onclick = () => {
@@ -3670,6 +4243,14 @@ function editTab(pg) {
         const src = S.integrations.find(i => i.type === 'freshrss') || S.integrations.find(i => S.meta.integrations[i.type]?.provides.includes('reader'));
         np.widgets.push({
           id: uid(), type: 'reader', title: 'Lecteur RSS', w: 12, x: 0, y: 0, refresh: d.refresh, integrations: src ? [src.id] : [],
+          config: Object.fromEntries((d.options || []).filter(o => o.default !== undefined).map(o => [o.key, o.default]))
+        });
+      }
+      if (f.tpl === 'files') {
+        const d = S.meta.widgets.files;
+        np.widgets.push({
+          id: uid(), type: 'files', title: 'Fichiers', w: 12, x: 0, y: 0, refresh: d.refresh,
+          integrations: S.integrations.filter(i => S.meta.integrations[i.type]?.provides.includes('files')).map(i => i.id),
           config: Object.fromEntries((d.options || []).filter(o => o.default !== undefined).map(o => [o.key, o.default]))
         });
       }
@@ -3834,7 +4415,7 @@ function widgetForm(orig) {
         ${orig.id ? `<label>Onglet<select name="tab">${S.dash.pages.map(pg => `<option value="${pg.id}" ${pg.id === page().id ? 'selected' : ''}>${/^lucide:/.test(pg.icon || '') ? '' : esc(pg.icon || '')} ${esc(pg.name)}</option>`).join('')}</select></label>` : '<div></div>'}
       </div>
       <label class="chk"><input type="checkbox" name="hideMobile" ${w.hideMobile ? 'checked' : ''}> Masquer sur téléphone (écran de moins de ${MOBILE_W} px)</label>
-      ${['title', 'search', 'reader'].includes(w.type) ? '' : `<label class="chk"><input type="checkbox" name="hideTitle" ${w.hideTitle ? 'checked' : ''}> Masquer le titre du widget (plus de place ; il reste visible en mode Modifier)</label>`}
+      ${['title', 'search', 'reader', 'files'].includes(w.type) ? '' : `<label class="chk"><input type="checkbox" name="hideTitle" ${w.hideTitle ? 'checked' : ''}> Masquer le titre du widget (plus de place ; il reste visible en mode Modifier)</label>`}
       ${orig.id ? `<label>Aligner le haut sur
         <select name="anchor">
           <option value="">— position libre —</option>
@@ -4149,7 +4730,7 @@ function adminTheme(box) {
 
 // ---------- intégrations : catégories et logos ----------
 // logos des services : Simple Icons (CC0, voir public/icons/brands/LICENSE) ; sinon une icône Lucide
-const INT_CATS = [['mach', 'Machines & conteneurs'], ['net', 'Réseau & sécurité'], ['backup', 'Sauvegardes'], ['media', 'Médias & téléchargements'], ['home', 'Maison connectée'], ['read', 'Lecture & agenda'], ['web', 'Sites web & statistiques'], ['social', 'Réseaux sociaux (publication)'], ['other', 'Autres']];
+const INT_CATS = [['mach', 'Machines & conteneurs'], ['net', 'Réseau & sécurité'], ['backup', 'Sauvegardes'], ['media', 'Médias & téléchargements'], ['home', 'Maison connectée'], ['read', 'Lecture & agenda'], ['web', 'Sites web & statistiques'], ['social', 'Réseaux sociaux (publication)'], ['files', 'Fichiers'], ['other', 'Autres']];
 const INT_LOOK = {
   agent: ['mach', 'lucide:server', ''], glances: ['mach', 'lucide:activity', '#3f9d58'], docker: ['mach', 'docker', '#2496ed'],
   plex: ['media', 'plex', '#ebaf00'], jellyfin: ['media', 'jellyfin', '#00a4dc'], qbittorrent: ['media', 'qbittorrent', '#2f67ba'],
@@ -4158,7 +4739,8 @@ const INT_LOOK = {
   umami: ['web', 'umami', '#101010'], adguard: ['net', 'adguard', '#68bc71'], npm: ['net', 'nginxproxymanager', '#f15833'], uptimekuma: ['net', 'uptimekuma', '#5cdd8b'], backrest: ['backup', 'lucide:archive-restore', '#3f7fd8'], restserver: ['backup', 'lucide:database-backup', '#2b9a8f'], demo: ['other', 'lucide:flask-conical', '#6b7280'],
   mastodon: ['social', 'mastodon', '#6364ff'], bluesky: ['social', 'bluesky', '#1185fe'], threads: ['social', 'threads', '#101010'],
   xsocial: ['social', 'x', '#101010'], demosocial: ['social', 'lucide:share-2', '#6b7280'],
-  karakeep: ['read', 'karakeep', '#7c5cff'], demoreadlater: ['read', 'lucide:bookmark-plus', '#6b7280']
+  karakeep: ['read', 'karakeep', '#7c5cff'], demoreadlater: ['read', 'lucide:bookmark-plus', '#6b7280'],
+  webdav: ['files', 'lucide:folder-network', '#0ea5e9']
 };
 function intIcon(type) {
   const [, ic, col] = INT_LOOK[type] || ['other', 'lucide:plug', '#6b7280'];
