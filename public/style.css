@@ -1276,3 +1276,22 @@ header.top { align-items: center; flex-wrap: nowrap; gap: 12px; margin-bottom: 2
 /* pastille de statut : zone de toucher plus large (un toucher affiche la raison) */
 .bm-link .dot { position: relative; }
 .app-tile .dot::after, .bm-link .dot::after { content: ''; position: absolute; inset: -11px; }
+
+/* ---------- Double authentification ---------- */
+.totp-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px !important; letter-spacing: 4px; text-align: center; }
+.btn.ghost { background: none; border-color: transparent; color: var(--muted); }
+.badge.warn { background: var(--warn); color: #000; }
+.tfa-state { font-weight: 700; display: inline-flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.tfa-state::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.tfa-state.on::before { background: var(--ok); }
+.tfa-setup { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+.tfa-qr { flex: none; width: 200px; height: 200px; background: #fff; border-radius: 10px; padding: 6px; }
+.tfa-qr svg { width: 100%; height: 100%; display: block; }
+.tfa-steps { flex: 1; min-width: 260px; }
+.tfa-steps p { margin: 0 0 10px; }
+.tfa-key { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
+.tfa-key code { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg2); font-size: 15px; letter-spacing: 1px; word-break: break-all; user-select: all; }
+.tfa-key code.small { font-size: 11.5px; letter-spacing: 0; }
+.tfa-key .btn { flex: none; }
+.tfa-codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+.tfa-codes code { padding: 8px; text-align: center; border-radius: 8px; background: var(--bg2); font-size: 15px; letter-spacing: 1px; user-select: all; }

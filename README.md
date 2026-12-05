@@ -25,7 +25,7 @@ Machines, conteneurs Docker, médias, réseau, sauvegardes, domotique, actualit�
 - **Mise en page à la souris** : onglets avec icônes, grille de 12 colonnes, glisser-déposer, redimensionnement, hauteur automatique, widgets ancrés.
 - **Thèmes** : 10 thèmes sombres et clairs, mode automatique, couleur d'accent et CSS personnalisés, titre et favicon de la page au choix.
 - **Pensé pour le téléphone** : affichage en une colonne, onglets en icônes, onglets masquables, largeur de bascule réglable.
-- **Sécurisé** : compte administrateur, secrets chiffrés (AES-256-GCM), les jetons ne quittent jamais le serveur, consultation publique en lecture seule si tu le souhaites.
+- **Sécurisé** : compte administrateur avec double authentification TOTP en option, secrets chiffrés (AES-256-GCM), les jetons ne quittent jamais le serveur, consultation publique en lecture seule si tu le souhaites.
 - **Mode démo** (`DEMO=1`) : sept onglets remplis de données fictives pour tout essayer sans rien brancher.
 
 ---
@@ -189,6 +189,7 @@ Avec `DEMO=1`, le premier lancement crée sept onglets (Accueil, Serveurs, Docke
 | `SECRET_KEY` | Clé de chiffrement des secrets (sinon générée dans `data/.secret_key`) | — |
 | `TRUST_PROXY` | Proxys de confiance pour l'adresse IP des visiteurs | réseaux locaux |
 | `HD_AGENT_IMAGE` | Image proposée par l'installateur de l'agent | `ghcr.io/ankister/mondashboard-agent:latest` |
+| `DISABLE_2FA` | `1` = connexion par mot de passe seul, sans le code (dépannage si tu as perdu ton téléphone et tes codes de secours) | — |
 
 ### Droits sur le dossier de données
 
@@ -297,6 +298,7 @@ Météo (Open-Meteo), cours (Yahoo Finance), disponibilité et recherche ne dema
 ## 🔒 Sécurité
 
 - Mot de passe administrateur haché (scrypt), session par cookie HttpOnly / SameSite=Strict, blocage de 5 minutes après 5 échecs.
+- **Double authentification (TOTP)** en option, dans ⚙ Paramètres → Général : QR code ou clé à copier (Vaultwarden, Bitwarden, Aegis, 2FAS…), 10 codes de secours à usage unique, « faire confiance à cet appareil » 30 jours. Le secret est chiffré comme les autres. Téléphone et codes perdus : redémarre le conteneur avec `DISABLE_2FA=1`, connecte-toi, désactive puis réactive la double authentification, et retire la variable.
 - Jetons et mots de passe des intégrations chiffrés en AES-256-GCM. La clé est dans `data/.secret_key` (ou `SECRET_KEY`) : **sauvegarde-la avec `config.json`**, sans elle les secrets sont illisibles.
 - Le navigateur ne voit jamais les jetons : c'est le serveur qui interroge les services.
 - Toutes les actions (conteneurs, entités, torrents, proxy, sauvegardes…) exigent d'être connecté en administrateur, même quand la consultation publique est activée.

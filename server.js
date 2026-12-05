@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { load, save, isFresh, id, encrypt, decrypt, getIntegration, findWidget } from './lib/store.js';
-import { setup, login, logout, changePassword, currentUser, requireAdmin, requireView } from './lib/auth.js';
+import { setup, login, loginTotp, logout, changePassword, currentUser, requireAdmin, requireView, totpStatus, totpSetup, totpEnable, totpDisable, totpNewRecovery, totpForgetDevices } from './lib/auth.js';
 import { getIcon, clearIcons } from './lib/icons.js';
 import { pickVolumes } from './lib/storage.js';
 import { INTEGRATIONS, WIDGETS, publicMeta } from './lib/integrations/index.js';
@@ -92,6 +92,13 @@ app.get(/^\/favicon(\.ico)?$/, (req, res) => {
 });
 app.post('/api/setup', setup);
 app.post('/api/login', login);
+app.post('/api/login/totp', loginTotp);
+app.get('/api/2fa', requireAdmin, totpStatus);
+app.post('/api/2fa/setup', requireAdmin, (req, res, next) => totpSetup(req, res).catch(next));
+app.post('/api/2fa/enable', requireAdmin, totpEnable);
+app.post('/api/2fa/disable', requireAdmin, totpDisable);
+app.post('/api/2fa/recovery', requireAdmin, totpNewRecovery);
+app.post('/api/2fa/forget-devices', requireAdmin, totpForgetDevices);
 app.post('/api/logout', logout);
 app.post('/api/password', requireAdmin, changePassword);
 

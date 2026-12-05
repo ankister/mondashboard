@@ -206,11 +206,178 @@ function renderAuth(mode) {
     if (setup && f.password !== f.confirm) { $('#authErr').textContent = 'Les mots de passe ne correspondent pas'; return; }
     try {
       localStorageSet('hd_remember', f.remember ? '1' : '0');
-      await api(setup ? '/setup' : '/login', { method: 'POST', body: { username: f.username, password: f.password, remember: !!f.remember } });
+      const r = await api(setup ? '/setup' : '/login', { method: 'POST', body: { username: f.username, password: f.password, remember: !!f.remember } });
+      if (r.totp) return renderTotpStep(r.pending);
       boot();
     } catch (err) { $('#authErr').textContent = err.message; }
   });
   $('input', $('#authForm')).focus();
+}
+
+// deuxième étape de connexion : code de l'application d'authentification (ou code de secours)
+function renderTotpStep(pending) {
+  $('#root').innerHTML = `
+  <div class="auth-wrap"><div class="auth">
+    <h1>Mon <span>dashboard</span></h1>
+    <div class="muted small">Double authentification : saisis le code à 6 chiffres de ton application (Vaultwarden, Aegis…).</div>
+    <form class="form" id="totpForm">
+      <label>Code de vérification<input name="code" class="totp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="9" pattern="[0-9 ]{6,7}" required placeholder="123 456"></label>
+      <label class="chk"><input type="checkbox" name="trust"> Faire confiance à cet appareil pendant 30 jours</label>
+      <div class="err" id="authErr"></div>
+      <button class="btn primary" type="submit">Valider</button>
+      <button class="btn" type="button" id="useRecovery">Utiliser un code de secours</button>
+      <button class="btn ghost" type="button" id="backLogin">Retour</button>
+    </form>
+  </div></div>`;
+  const f = $('#totpForm'), inp = f.code;
+  $('#useRecovery').onclick = () => {
+    const rec = inp.inputMode === 'numeric';
+    inp.inputMode = rec ? 'text' : 'numeric';
+    inp.removeAttribute('pattern'); if (!rec) inp.setAttribute('pattern', '[0-9 ]{6,7}');
+    inp.maxLength = rec ? 12 : 9;
+    inp.placeholder = rec ? 'abcd-efgh' : '123 456';
+    inp.autocomplete = rec ? 'off' : 'one-time-code';
+    f.querySelector('label').firstChild.textContent = rec ? 'Code de secours' : 'Code de vérification';
+    $('#useRecovery').textContent = rec ? 'Utiliser le code de l\'application' : 'Utiliser un code de secours';
+    inp.value = ''; inp.focus();
+  };
+  $('#backLogin').onclick = () => renderAuth('login');
+  // 6 chiffres saisis (ou collés) : validation automatique
+  inp.addEventListener('input', () => { if (inp.inputMode === 'numeric' && /^\d{6}$/.test(inp.value.replace(/\s/g, ''))) f.requestSubmit(); });
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = f.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      const r = await api('/login/totp', { method: 'POST', body: { pending, code: inp.value, trust: f.trust.checked } });
+      if (r.recoveryUsed) setTimeout(() => toast(`Code de secours utilisé : il t'en reste ${r.recoveryLeft}. Pense à en générer de nouveaux dans Paramètres.`, r.recoveryLeft < 3), 800);
+      boot();
+    } catch (err) {
+      $('#authErr').textContent = err.message;
+      btn.disabled = false; inp.select();
+      if (err.restart) setTimeout(() => renderAuth('login'), 1500);
+    }
+  });
+  inp.focus();
+}
+
+// copie dans le presse-papiers, y compris en http:// (navigator.clipboard n'y existe pas)
+async function copyText(txt, msg = 'Copié ✓') {
+  try { await navigator.clipboard.writeText(txt); return toast(msg); } catch { /* repli ci-dessous */ }
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  const ok = document.execCommand('copy'); ta.remove();
+  toast(ok ? msg : 'Copie impossible : sélectionne le texte à la main', !ok);
+}
+
+// ---------- double authentification : réglages ----------
+async function render2fa(box) {
+  const el = $('[data-2fa]', box);
+  if (!el) return;
+  let st;
+  try { st = await api('/2fa'); } catch (err) { el.innerHTML = `<div class="err">${esc(err.message)}</div>`; return; }
+  if (!st.enabled) {
+    el.innerHTML = `<div class="tfa-state off">Désactivée</div>
+      <div class="help">En plus du mot de passe, la connexion demande le code à 6 chiffres d'une application d'authentification (Vaultwarden, Bitwarden, Aegis, 2FAS…). Recommandé si Mon dashboard est accessible depuis Internet.</div>
+      <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn primary" type="button" data-tfa-start>Activer la double authentification</button></div>`;
+    $('[data-tfa-start]', el).onclick = () => tfaSetupModal(() => render2fa(box));
+    return;
+  }
+  el.innerHTML = `<div class="tfa-state on">Activée${st.bypassed ? ' <span class="badge warn">ignorée : DISABLE_2FA=1</span>' : ''}</div>
+    <div class="help">${st.recoveryLeft} code${st.recoveryLeft > 1 ? 's' : ''} de secours restant${st.recoveryLeft > 1 ? 's' : ''} · ${st.trustedDevices} appareil${st.trustedDevices > 1 ? 's' : ''} de confiance${st.thisDeviceTrusted ? ' (dont celui-ci)' : ''}</div>
+    ${st.recoveryLeft < 3 ? '<div class="help" style="color:var(--warn)">Il reste peu de codes de secours : génère-en de nouveaux.</div>' : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:8px">
+      <button class="btn" type="button" data-tfa-forget ${st.trustedDevices ? '' : 'disabled'}>Oublier les appareils de confiance</button>
+      <button class="btn" type="button" data-tfa-codes>Nouveaux codes de secours</button>
+      <button class="btn danger" type="button" data-tfa-off>Désactiver</button>
+    </div>`;
+  $('[data-tfa-forget]', el).onclick = async () => {
+    try { await api('/2fa/forget-devices', { method: 'POST' }); toast('Appareils oubliés : le code sera redemandé à la prochaine connexion'); render2fa(box); } catch (err) { toast(err.message, true); }
+  };
+  $('[data-tfa-codes]', el).onclick = () => tfaConfirmModal('Nouveaux codes de secours', 'Les anciens codes ne fonctionneront plus.', 'Générer', async body => {
+    const r = await api('/2fa/recovery', { method: 'POST', body });
+    tfaCodesModal(r.recovery); render2fa(box);
+  });
+  $('[data-tfa-off]', el).onclick = () => tfaConfirmModal('Désactiver la double authentification', 'La connexion ne demandera plus que le mot de passe.', 'Désactiver', async body => {
+    await api('/2fa/disable', { method: 'POST', body });
+    toast('Double authentification désactivée'); render2fa(box);
+  }, true);
+}
+
+function tfaConfirmModal(title, text, label, action, danger = false) {
+  const m = modal({
+    title,
+    body: `<form class="form" id="tfaConf"><div class="help">${esc(text)} Confirme avec ton mot de passe et un code.</div>
+      <label>Mot de passe<span class="pw-wrap"><input type="password" name="password" autocomplete="current-password" required>${PW_EYE}</span></label>
+      <label>Code de l'application (ou code de secours)<input name="code" class="totp-input" autocomplete="one-time-code" required placeholder="123 456"></label>
+      <div class="err" data-err></div></form>`,
+    footer: `<button class="btn" data-close2>Annuler</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${esc(label)}</button>`
+  });
+  bindPwEyes(m.el);
+  $('[data-close2]', m.el).onclick = m.close;
+  const f = $('#tfaConf', m.el);
+  const go = async e => {
+    e?.preventDefault();
+    if (!f.reportValidity()) return;
+    try { await action({ password: f.password.value, code: f.code.value }); m.close(); } catch (err) { $('[data-err]', m.el).textContent = err.message; }
+  };
+  f.onsubmit = go; $('[data-ok]', m.el).onclick = go;
+  f.password.focus();
+}
+
+async function tfaSetupModal(done) {
+  let d;
+  try { d = await api('/2fa/setup', { method: 'POST' }); } catch (err) { return toast(err.message, true); }
+  const grouped = d.secret.match(/.{1,4}/g).join(' ');
+  const m = modal({
+    title: 'Activer la double authentification',
+    wide: true,
+    body: `<div class="tfa-setup">
+      <div class="tfa-qr">${d.qr}</div>
+      <div class="tfa-steps">
+        <p><b>1.</b> Scanne le QR code avec ton application, <b>ou</b> copie la clé ci-dessous.</p>
+        <div class="tfa-key"><code>${esc(grouped)}</code><button class="btn" type="button" data-copy-key>Copier la clé</button></div>
+        <div class="help">Vaultwarden / Bitwarden : dans l'élément du coffre, colle cette clé dans le champ <b>Clé d'authentification (TOTP)</b>. Le lien complet fonctionne aussi :</div>
+        <div class="tfa-key"><code class="small">${esc(d.uri)}</code><button class="btn" type="button" data-copy-uri>Copier le lien</button></div>
+        <form class="form" id="tfaEn" style="margin-top:14px">
+          <label><span><b>2.</b> Saisis le code à 6 chiffres affiché par l'application</span><input name="code" class="totp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required placeholder="123 456"></label>
+          <div class="err" data-err></div>
+        </form>
+      </div></div>`,
+    footer: `<button class="btn" data-close2>Annuler</button><button class="btn primary" data-ok>Activer</button>`
+  });
+  $('[data-close2]', m.el).onclick = m.close;
+  $('[data-copy-key]', m.el).onclick = () => copyText(d.secret, 'Clé copiée ✓');
+  $('[data-copy-uri]', m.el).onclick = () => copyText(d.uri, 'Lien copié ✓');
+  const f = $('#tfaEn', m.el);
+  const go = async e => {
+    e?.preventDefault();
+    try {
+      const r = await api('/2fa/enable', { method: 'POST', body: { code: f.code.value } });
+      m.close(); done?.(); tfaCodesModal(r.recovery, true);
+    } catch (err) { $('[data-err]', m.el).textContent = err.message; f.code.select(); }
+  };
+  f.onsubmit = go; $('[data-ok]', m.el).onclick = go;
+  f.code.focus();
+}
+
+function tfaCodesModal(codes, first = false) {
+  const txt = codes.join('\n');
+  const m = modal({
+    title: first ? 'Double authentification activée ✓' : 'Nouveaux codes de secours',
+    body: `<div class="help">Garde ces <b>codes de secours</b> en lieu sûr (par exemple dans une note de Vaultwarden). Chacun permet <b>une</b> connexion si tu n'as plus ton téléphone. Ils ne seront plus affichés.</div>
+      <div class="tfa-codes">${codes.map(c => `<code>${esc(c)}</code>`).join('')}</div>`,
+    footer: `<button class="btn" data-dl>Télécharger (.txt)</button><button class="btn" data-copy>Copier</button><button class="btn primary" data-close2>J'ai noté les codes</button>`
+  });
+  $('[data-close2]', m.el).onclick = m.close;
+  $('[data-copy]', m.el).onclick = () => copyText(txt, 'Codes copiés ✓');
+  $('[data-dl]', m.el).onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`Codes de secours – ${S.session.title || 'Mon dashboard'}\n(un code = une connexion)\n\n${txt}\n`], { type: 'text/plain' }));
+    a.download = 'codes-de-secours-mon-dashboard.txt'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
 }
 
 // ================= Rendu principal =================
@@ -4244,6 +4411,8 @@ function adminSettings(box) {
     <div class="section-lbl" style="margin-top:22px">Icônes des favoris</div>
     <div class="help">Mon dashboard cherche une seule fois l'icône de chaque favori et la garde : elle s'affiche ensuite tout de suite. Si un service a changé de logo, ou si une icône a été ajoutée depuis au catalogue, recharge-les.</div>
     <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn" type="button" data-iconsclear>Recharger les icônes</button></div>
+    <div class="section-lbl" style="margin-top:22px">Double authentification (TOTP)</div>
+    <div data-2fa><div class="muted small">Chargement…</div></div>
     <div class="section-lbl" style="margin-top:22px">Mot de passe</div>
     <form class="form" id="pwForm"><div class="row2">
       <label>Actuel<span class="pw-wrap"><input type="password" name="current" autocomplete="current-password">${PW_EYE}</span></label>
@@ -4315,6 +4484,7 @@ function adminSettings(box) {
     } catch (err) { toast(err.message, true); }
   };
   $('[data-logout]', box).onclick = async () => { await api('/logout', { method: 'POST' }); location.hash = ''; location.reload(); };
+  render2fa(box);
 }
 
 window.addEventListener('hashchange', () => {
