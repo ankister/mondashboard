@@ -12,7 +12,7 @@ import { weather, geocode } from './lib/weather.js';
 import { quote, searchSymbol } from './lib/finance.js';
 import { uptimeData, parseTarget } from './lib/uptime.js';
 import { suggest } from './lib/search.js';
-import { ping } from './lib/http.js';
+import { ping, withScheme } from './lib/http.js';
 import { seed } from './lib/seed.js';
 import { agentRoutes } from './lib/agentSetup.js';
 import { lastSeen } from './lib/integrations/agent.js';
@@ -116,9 +116,9 @@ function cleanPages(pages) {
         cfg.categories = (cfg.categories || []).map(c => ({
           id: c.id || id(), name: String(c.name || '').slice(0, 60),
           links: (c.links || []).filter(l => l.url).map(l => ({
-            id: l.id || id(), name: String(l.name || l.url).slice(0, 60), url: String(l.url),
+            id: l.id || id(), name: String(l.name || l.url).slice(0, 60), url: withScheme(l.url).slice(0, 1000),
             icon: String(l.icon || '').slice(0, 300), desc: String(l.desc || '').slice(0, 120),
-            pingUrl: String(l.pingUrl || '').slice(0, 300), noPing: !!l.noPing
+            pingUrl: withScheme(l.pingUrl).slice(0, 300), noPing: !!l.noPing
           }))
         }));
       }

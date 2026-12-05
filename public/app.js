@@ -5,7 +5,9 @@ import { md, toggleTask } from '/markdown.js';
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const safeUrl = u => (/^(https?:)?\/\//i.test(String(u || '')) ? String(u) : '#');
+// adresse saisie sans http:// (« 192.168.1.10 », « nas.local:5000 ») : on ajoute http://
+const withScheme = u => { u = String(u || '').trim(); return !u || /^[a-z][a-z0-9+.-]*:\/\//i.test(u) || /^[a-z]+:/i.test(u) && !/^[^/:]+:\d/.test(u) || u.startsWith('/') || u.startsWith('#') ? u : 'http://' + u; };
+const safeUrl = u => { u = withScheme(u); return /^(https?:)?\/\//i.test(u) ? u : '#'; };
 const uid = () => Math.random().toString(16).slice(2, 14);
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -75,6 +77,13 @@ function iconHtml(icon, name, url) {
   if (!src) return letter;
   return `<img src="${esc(src)}" data-letter="${esc(name)}" alt="" decoding="async">`;
 }
+// pastille de statut d'un favori : un toucher affiche la raison (pas de survol sur téléphone)
+document.addEventListener('click', e => {
+  const d = e.target.closest('.app-tile .dot.up, .app-tile .dot.down, .bm-link .dot.up, .bm-link .dot.down');
+  if (!d || !d.title) return;
+  e.preventDefault(); e.stopPropagation();
+  toast(d.title, d.classList.contains('down'));
+}, true);
 // aucune icône trouvée : initiale du favori
 document.addEventListener('error', e => {
   const img = e.target;
@@ -2601,7 +2610,7 @@ const RENDER = {
         if (cfg.bookmarks !== false) {
           const ql = q.toLowerCase();
           srchLinks().filter(l => `${l.name} ${l.desc || ''} ${l.url}`.toLowerCase().includes(ql)).slice(0, 4)
-            .forEach(l => out.push({ go: l.url, html: `<span class="srch-bm">${iconHtml(l.icon, l.name, l.url)}</span><span>${esc(l.name)}<small>${esc(l.url.replace(/^https?:\/\//, ''))}</small></span><em>favori</em>` }));
+            .forEach(l => out.push({ go: safeUrl(l.url), html: `<span class="srch-bm">${iconHtml(l.icon, l.name, l.url)}</span><span>${esc(l.name)}<small>${esc(l.url.replace(/^https?:\/\//, ''))}</small></span><em>favori</em>` }));
         }
         items = out; sel = -1; draw();
         if (cfg.suggest === false) return;

@@ -1273,3 +1273,6 @@ header.top { align-items: center; flex-wrap: nowrap; gap: 12px; margin-bottom: 2
   .kk-c .rd-c-src > span:not(.rd-fav) { display: none; }
 }
 .kk-c:hover .rd-c-acts { display: flex; }
+/* pastille de statut : zone de toucher plus large (un toucher affiche la raison) */
+.bm-link .dot { position: relative; }
+.app-tile .dot::after, .bm-link .dot::after { content: ''; position: absolute; inset: -11px; }
