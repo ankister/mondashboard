@@ -481,7 +481,7 @@ function widgetShell(w) {
   return `
   <div class="grid-stack-item" gs-id="${w.id}" gs-min-w="2" gs-min-h="6" gs-w="${w.w}" gs-h="${h > 0 ? rowsFor(h) : 12}" ${pos} ${w.anchor ? `data-anchor="${esc(w.anchor.id)}:${w.anchor.edge}"` : ''} ${h ? '' : 'gs-size-to-content="true"'} ${align ? 'data-align="1"' : ''}>
   <div class="grid-stack-item-content">
-  <section class="widget ${w.hideTitle ? 'no-title' : ''} ${w.type === 'bookmarks' || (tcfg && !tcfg.card) || (w.type === 'search' && !w.config?.card) ? 'bare' : ''} ${tcfg || (w.type === 'search' && !w.config?.card) ? 'title-w' : ''} ${w.type === 'reader' || w.type === 'files' ? 'rd-w' : ''} ${h ? 'fixed-h' : ''}" data-wid="${w.id}">
+  <section class="widget ${w.hideTitle ? 'no-title' : ''} ${w.type === 'bookmarks' || (tcfg && !tcfg.card) || (['search', 'sysbar'].includes(w.type) && !w.config?.card) ? 'bare' : ''} ${tcfg || (['search', 'sysbar'].includes(w.type) && !w.config?.card) ? 'title-w' : ''} ${w.type === 'reader' || w.type === 'files' ? 'rd-w' : ''} ${h ? 'fixed-h' : ''}" data-wid="${w.id}">
     <div class="w-head">
       ${S.edit ? '<span class="iconbtn handle" title="Glisser pour déplacer">⠿</span>' : ''}
       <div class="w-title">${esc(w.title)}${S.edit && w.hideMobile ? ' <span class="w-badge" title="Masqué sur téléphone">📵 masqué</span>' : ''}</div>
@@ -2563,6 +2563,49 @@ const RENDER = {
     }
   },
 
+  // bandeau compact : CPU, RAM, disque, température… d'une ou plusieurs machines, sur une ligne
+  sysbar: {
+    dyn(d, w) {
+      const c = w.config || {};
+      const ms = (d.machines || []);
+      if (!ms.length) return '<div class="empty">Aucune machine joignable</div>';
+      const sel = c.items || 'CPU · RAM · Disque · Température';
+      const all = /^Tout/.test(sel);
+      const want = k => all || sel.includes(k);
+      const libre = c.memMode !== 'Espace utilisé';
+      const warn = Number(c.warn) || 75, crit = Number(c.crit) || 90, tmax = Number(c.tempMax) || 100;
+      const lvl = p => (p >= crit ? 'crit' : p >= warn ? 'warn' : '');
+      const item = (icon, val, lbl, p, title) => `<div class="sb-item ${lvl(p)}" title="${esc(title || '')}">
+        <span class="lic" style="--i:url('/icons/lucide/${icon}.svg')"></span>
+        <div class="sb-txt"><div class="sb-top"><b>${val}</b><span>${lbl}</span></div><div class="sb-bar"><i style="width:${Math.max(0, Math.min(100, p ?? 0))}%"></i></div></div></div>`;
+      const rows = ms.map(m => {
+        if (m.offline) return `<div class="sb-row"><span class="sb-name">${esc(m.name)}</span><span class="small" style="color:var(--bad)"><span class="dot down"></span> Hors ligne${m.error ? ` · ${esc(m.error)}` : ''}</span></div>`;
+        const out = [];
+        if (want('CPU') && m.cpu?.percent != null) out.push(item('cpu', `${Math.round(m.cpu.percent)} %`, 'CPU', m.cpu.percent, m.load ? `Charge ${m.load.map(x => Number(x).toFixed(2)).join(' · ')}` : ''));
+        if (want('RAM') && m.mem?.percent != null) {
+          const tot = m.mem.total, used = m.mem.used ?? (tot ? tot * m.mem.percent / 100 : null);
+          const v = tot ? fmtBytes(libre ? tot - used : used) : `${Math.round(libre ? 100 - m.mem.percent : m.mem.percent)} %`;
+          out.push(item('memory-stick', v, libre ? 'Libre' : 'RAM', m.mem.percent, tot ? `RAM : ${fmtBytes(used)} utilisés sur ${fmtBytes(tot)}` : ''));
+        }
+        if (want('GPU')) for (const g of m.gpus || []) if (g.util != null) out.push(item('gpu', `${Math.round(g.util)} %`, 'GPU', g.util, [g.name, g.temp != null ? `${g.temp} °C` : '', g.memPercent != null ? `VRAM ${Math.round(g.memPercent)} %` : ''].filter(Boolean).join(' · ')));
+        if (want('Disque')) {
+          const fs = m.fs || [];
+          const f = (c.disk && fs.find(x => x.mount === c.disk.trim())) || fs.find(x => x.mount === '/mnt/user') || fs.find(x => x.mount === '/') || fs[0];
+          if (f) out.push(item('hard-drive', fmtBytes(libre ? f.total - f.used : f.used), libre ? 'Libre' : 'Disque', f.percent, `${f.mount} : ${fmtBytes(f.used)} utilisés sur ${fmtBytes(f.total)} (${Math.round(f.percent)} %)`));
+        }
+        if (want('Température')) {
+          const ts = (m.temps || []).filter(t => t.value != null);
+          const t = ts.find(x => /package|tctl|tdie|cpu/i.test(x.label)) || ts.sort((a, b) => b.value - a.value)[0];
+          if (t) out.push(item('thermometer', `${Math.round(t.value)} °C`, 'Température', t.value / tmax * 100, ts.map(x => `${x.label} ${Math.round(x.value)} °C`).join(' · ')));
+        }
+        if (want('Réseau') && m.net) out.push(item('arrow-down-up', `↓ ${fmtSpeed(m.net.rx)}`, `↑ ${fmtSpeed(m.net.tx)}`, null, 'Débit réseau'));
+        if (want('charge') && m.load) out.push(item('activity', Number(m.load[0]).toFixed(2), 'Charge', m.cpu?.cores ? m.load[0] / m.cpu.cores * 100 : null, `Charge sur 1, 5 et 15 min : ${m.load.map(x => Number(x).toFixed(2)).join(' · ')}`));
+        const nom = ms.length > 1 || c.showName ? `<span class="sb-name" title="${esc(m.name)}">${esc(m.name)}</span>` : '';
+        return `<div class="sb-row">${nom}${out.join('') || '<span class="muted small">Aucune mesure disponible</span>'}</div>`;
+      });
+      return `<div class="sb-wrap">${rows.join('')}</div>`;
+    }
+  },
   machine: {
     bind(w, el) {
       // acquittement des alertes SMART
@@ -4732,7 +4775,7 @@ function adminTheme(box) {
 // logos des services : Simple Icons (CC0, voir public/icons/brands/LICENSE) ; sinon une icône Lucide
 const INT_CATS = [['mach', 'Machines & conteneurs'], ['net', 'Réseau & sécurité'], ['backup', 'Sauvegardes'], ['media', 'Médias & téléchargements'], ['home', 'Maison connectée'], ['read', 'Lecture & agenda'], ['web', 'Sites web & statistiques'], ['social', 'Réseaux sociaux (publication)'], ['files', 'Fichiers'], ['other', 'Autres']];
 const INT_LOOK = {
-  agent: ['mach', 'lucide:server', ''], glances: ['mach', 'lucide:activity', '#3f9d58'], docker: ['mach', 'docker', '#2496ed'],
+  agent: ['mach', 'lucide:server', ''], local: ['mach', 'lucide:cpu', ''], glances: ['mach', 'lucide:activity', '#3f9d58'], docker: ['mach', 'docker', '#2496ed'],
   plex: ['media', 'plex', '#ebaf00'], jellyfin: ['media', 'jellyfin', '#00a4dc'], qbittorrent: ['media', 'qbittorrent', '#2f67ba'],
   homeassistant: ['home', 'homeassistant', '#18bcf2'],
   freshrss: ['read', 'freshrss', '#0062be'], calendar: ['read', 'lucide:calendar-days', '#e0743a'],

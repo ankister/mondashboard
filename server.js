@@ -331,6 +331,20 @@ async function widgetData(w) {
       const continuation = results.find(r => r.continuation)?.continuation || null;
       return { items, errors, continuation };
     }
+    case 'sysbar': {
+      // bandeau : les mesures de chaque machine, dans l'ordre choisi ; une machine injoignable reste affichée
+      if (!w.integrations?.length) return { empty: true };
+      const machines = await Promise.all(w.integrations.map(async intId => {
+        const it = getIntegration(intId);
+        const def = it && INTEGRATIONS[it.type];
+        if (!def || !def.provides.includes('machine')) return null;
+        try {
+          const m = await def.fetch('machine', it.config, cfg, it);
+          return { name: it.name || m.name, offline: !!m.offline, cpu: m.cpu, mem: m.mem, gpus: m.gpus, fs: m.fs, temps: m.temps, net: m.net, load: m.load };
+        } catch (e) { return { name: it.name, offline: true, error: e.message }; }
+      }));
+      return { machines: machines.filter(Boolean) };
+    }
     case 'storage': {
       // une entrée par machine, dans l'ordre choisi dans le widget
       if (!w.integrations?.length) return { empty: true };

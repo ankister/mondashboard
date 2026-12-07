@@ -19,12 +19,13 @@ Machines, conteneurs Docker, médias, réseau, sauvegardes, domotique, actualit�
 
 ## ✨ Fonctionnalités
 
-- **23 widgets** : machines, stockage en camemberts, Docker, Plex / Jellyfin, torrents, AdGuard Home, Nginx Proxy Manager, Uptime Kuma, sauvegardes, Home Assistant, lecteur RSS, explorateur de fichiers WebDAV, calendrier, météo, cours de bourse, recherche… ([liste complète](#-les-widgets))
+- **24 widgets** : machines, bandeau de ressources, stockage en camemberts, Docker, Plex / Jellyfin, torrents, AdGuard Home, Nginx Proxy Manager, Uptime Kuma, sauvegardes, Home Assistant, lecteur RSS, explorateur de fichiers WebDAV, calendrier, météo, cours de bourse, recherche… ([liste complète](#-les-widgets))
 - **Un agent léger** pour chaque machine Linux : CPU, RAM, GPU Nvidia, SMART réel, mises à jour apt / Unraid / images Docker, pilotage des conteneurs. Installation en une commande, depuis l'interface.
+- **Ou rien à installer** pour la machine qui fait tourner Mon dashboard : l'intégration « Cette machine » lit directement processeur, mémoire, températures et volumes ([détails](#cette-machine-sans-agent)).
 - **Pilotage** : démarrer / arrêter un conteneur, allumer une lumière, mettre AdGuard en pause, désactiver un hôte proxy, lancer une sauvegarde, ajouter un torrent.
 - **Mise en page à la souris** : onglets avec icônes, grille de 12 colonnes, glisser-déposer, redimensionnement, hauteur automatique, widgets ancrés.
 - **Thèmes** : 10 thèmes sombres et clairs, mode automatique, couleur d'accent et CSS personnalisés, titre et favicon de la page au choix.
-- **Pensé pour le téléphone** : affichage en une colonne, onglets en icônes, onglets masquables, largeur de bascule réglable.
+- **Pensé pour le téléphone** : affichage en une colonne avec des widgets à hauteur automatique, en-tête compact, onglets en icônes, onglets et widgets masquables, largeur de bascule réglable, raison d'un service hors ligne en touchant sa pastille.
 - **Sécurisé** : compte administrateur avec double authentification TOTP en option, secrets chiffrés (AES-256-GCM), les jetons ne quittent jamais le serveur, consultation publique en lecture seule si tu le souhaites.
 - **Mode démo** (`DEMO=1`) : sept onglets remplis de données fictives pour tout essayer sans rien brancher.
 
@@ -37,6 +38,10 @@ Machines, conteneurs Docker, médias, réseau, sauvegardes, domotique, actualit�
 L'état de chaque machine : processeur, mémoire, GPU, réseau, charge, températures, disques SMART (avec alertes et acquittement), mises à jour système et images Docker à mettre à jour. À droite, une page de statut Uptime Kuma.
 
 ![Onglet Serveurs](docs/images/serveurs.png)
+
+En haut de page, le **bandeau de ressources** résume chaque machine sur une ligne, sans cadre : CPU, mémoire et disque libres, température (GPU, réseau et charge en option).
+
+![Bandeau de ressources](docs/images/bandeau.png)
 
 ### Docker
 
@@ -102,6 +107,7 @@ Barre de recherche avec DuckDuckGo, Google, Bing, Qwant, Ecosia, Brave, Startpag
 | **Cours (bourse, or, crypto)** | Graphique d'une action, d'un indice, de l'or ou d'une crypto ; présentations complète, compacte, bandeau, mini | Yahoo Finance, sans clé |
 | **Calendrier** | Vue liste ou mois, plusieurs calendriers avec leurs couleurs | CalDAV (Nextcloud, Infomaniak…), `.ics`, Home Assistant |
 | **Machine** | CPU, RAM, GPU, réseau, charge, températures, disques SMART, mises à jour | Agent Mon dashboard, Glances, Home Assistant |
+| **Ressources (bandeau)** | CPU, mémoire et disque libres, température (et en option GPU, réseau, charge) de une ou plusieurs machines sur une seule ligne, sans cadre | Agent Mon dashboard, Glances, Home Assistant |
 | **Stockage (camemberts)** | Remplissage des volumes de chaque machine en camembert ou en anneau (array et pools Unraid, système, disques), seuils orange / rouge | Agent Mon dashboard, Glances |
 | **Conteneurs Docker** | Conteneurs de plusieurs machines, mises à jour d'images, actions | Agent Mon dashboard, Docker socket-proxy |
 | **Disponibilité des services** | Sondes HTTP ou `hôte:port`, historique 24 h / 90 jours, certificats HTTPS | — |
@@ -222,9 +228,12 @@ Passe en mode **✎ Modifier** (en haut à droite) pour réorganiser la page :
 | Déplacer un widget | Glisser la poignée ⠿ ; pour l'envoyer dans un autre onglet : ⚙ → Onglet |
 | Taille d'un widget | Tirer un bord ou un coin, ou les sélecteurs de largeur (2/12 à 12/12) et de hauteur. « Auto » suit le contenu |
 | Configurer un widget | ⚙ sur le widget : sources, options, présentation, favoris… |
+| Gagner de la place | ⚙ du widget → « Masquer le titre du widget » (il reste visible en mode Modifier) ; pour les favoris, « Afficher le nom des groupes » se décoche |
 | Connexions aux services | ⚙ Paramètres → Intégrations, avec « Tester la connexion » |
 
-**Icônes** : pour les favoris, indique un nom du dépôt [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (`plex`, `jellyfin`, `home-assistant`…), une URL d'image ou un emoji. Les onglets et barres de titre utilisent les icônes [Lucide](https://lucide.dev). Le bouton ● d'un favori teste une autre adresse que celle du lien (par exemple l'IP interne d'un service publié via un proxy), ou désactive le test.
+**Icônes** : pour les favoris, indique un nom du dépôt [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (`plex`, `jellyfin`, `home-assistant`…), une URL d'image ou un emoji. Les onglets et barres de titre utilisent les icônes [Lucide](https://lucide.dev). Le bouton ● d'un favori teste une autre adresse que celle du lien (par exemple l'IP interne d'un service publié via un proxy), ou désactive le test. Une adresse saisie sans `http://` (`192.168.1.10:8080`, `nas.local:5000`) est complétée automatiquement.
+
+**Pastille de statut** : le test est fait par le serveur Mon dashboard, pas par ton navigateur ; un service est en ligne dès qu'il répond, même avec une erreur 401 ou 403. Survole la pastille (ou touche-la sur téléphone) pour voir la raison d'un rouge : connexion refusée, adresse injoignable depuis le serveur, délai dépassé, DNS, certificat. « Injoignable depuis le serveur » pour toutes tes IP locales alors que les domaines sont verts : le conteneur ne voit pas ton réseau local (réseau Docker en `192.168.x.x`, VPN, pare-feu du NAS…) ; `network_mode: host` règle la plupart des cas.
 
 ### Paramètres
 
@@ -232,7 +241,7 @@ Passe en mode **✎ Modifier** (en haut à droite) pour réorganiser la page :
 
 - **Intégrations** : classées par catégorie, avec le logo de chaque service.
 - **Apparence** : mode clair / sombre / automatique, 6 thèmes sombres et 4 clairs, couleur d'accent, CSS personnalisé.
-- **Général** : bouton « Recharger les icônes » des favoris, nom de la page (« Mon dashboard » par défaut), favicon (icône au choix ou image envoyée), largeur en dessous de laquelle l'écran est traité comme un téléphone (760 px par défaut), noms des onglets sur téléphone, consultation sans connexion.
+- **Général** : double authentification (TOTP), bouton « Recharger les icônes » des favoris, nom de la page (« Mon dashboard » par défaut), favicon (icône au choix ou image envoyée), largeur en dessous de laquelle l'écran est traité comme un téléphone (760 px par défaut), noms des onglets sur téléphone, consultation sans connexion.
 
 ![Paramètres : apparence](docs/images/apparence.png)
 
@@ -298,8 +307,28 @@ Tu préfères une stack (Dockhand, Compose Manager, Portainer…) ? Déplie « I
 | **Mastodon, Bluesky, Threads, X** | Pour partager les articles du lecteur RSS : jeton ou mot de passe d'application de ton compte |
 | **WebDAV (fichiers)** | Une intégration par machine : adresse WebDAV (racine affichée), utilisateur et mot de passe. Nextcloud : `https://cloud.exemple.fr/remote.php/dav/files/<utilisateur>` avec un mot de passe d'application. Ailleurs : un serveur WebDAV (rclone serve webdav, SFTPGo, nginx dav…) |
 | **Glances**, **Docker socket-proxy** | Alternatives à l'agent si tu les utilises déjà |
+| **Cette machine (sans agent)** | Rien à installer : processeur, mémoire, températures et volumes de la machine qui fait tourner Mon dashboard, lus directement (voir ci-dessous) |
 
 Météo (Open-Meteo), cours (Yahoo Finance), disponibilité et recherche ne demandent aucune intégration.
+
+### Cette machine, sans agent
+
+L'intégration **Cette machine (sans agent)** lit le processeur, la mémoire et les températures de la machine qui fait tourner Mon dashboard (dans un conteneur Docker classique, `/proc` donne les chiffres de toute la machine). Pour suivre un volume, monte-le en lecture seule dans le conteneur, puis indique son chemin dans l'intégration, un par ligne, avec un nom si tu veux :
+
+```yaml
+    volumes:
+      - ./data:/data
+      - /mnt/user:/hote/array:ro        # Unraid : l'array
+      - /mnt/cache:/hote/cache:ro       # Unraid : le pool cache
+      - /etc/os-release:/hote/etc/os-release:ro   # facultatif : nom du système de l'hôte
+```
+
+```
+/hote/array = Array
+/hote/cache = Cache
+```
+
+Pas de SMART, de GPU, de conteneurs ni de mises à jour : pour ça, il faut l'agent. Le débit réseau n'est juste que si le conteneur est en `network_mode: host`.
 
 ---
 
