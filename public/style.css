@@ -1420,3 +1420,17 @@ header.top { align-items: center; flex-wrap: nowrap; gap: 12px; margin-bottom: 2
   .sb-item { flex: 1 1 calc(50% - 8px); min-width: 0; }
   .sb-bar { min-width: 0; }
 }
+
+/* ---------- Torrents : sélection, actions groupées, glisser-déposer ---------- */
+.tor-row.sel-on { grid-template-columns: 18px 20px minmax(0, 1fr) 52px minmax(60px, 22%) auto 26px; }
+.tor-chk { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.tor.sel > .tor-row { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.speeds > .tor-chk { margin-left: 3px; }
+.tor-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 7px 10px; margin: -2px 0 8px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, var(--card)); font-size: 13.5px; }
+.tor-bulk.ask { background: color-mix(in srgb, var(--bad) 14%, var(--card)); }
+.tor-bulk .sp { flex: 1; }
+.tor-bulk .btn.link { background: none; border-color: transparent; color: var(--accent); text-decoration: underline; padding-inline: 4px; }
+.widget.tor-drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.widget.tor-drop > .w-body { position: relative; }
+.widget.tor-drop > .w-body::after { content: 'Dépose le .torrent ou le lien magnet ici'; position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--card) 82%, transparent); color: var(--accent); font-weight: 600; font-size: 15px; border-radius: 10px; z-index: 5; pointer-events: none; }
+@media (max-width: 700px) { .tor-row.sel-on { grid-template-columns: 18px 20px minmax(0, 1fr) 48px 26px; } }

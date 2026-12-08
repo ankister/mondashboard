@@ -1056,7 +1056,9 @@ const ring = (pctv, cls) => {
   const r = 26, c = 2 * Math.PI * r;
   return `<svg class="ring ${cls}" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${r}" class="bg"/><circle cx="32" cy="32" r="${r}" class="fg" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(100, pctv) / 100)}"/><text x="32" y="37">${Math.floor(pctv)}%</text></svg>`;
 };
-function torRow(t, open, intId, askDel) {
+// sélection du widget torrents : hashes cochés, « tous » (y compris non affichés), confirmation de suppression
+const torSel = w => ((S.torSel ||= {})[w.id] ||= { set: new Set(), all: false, ask: false });
+function torRow(t, open, intId, askDel, sel) {
   const [ico, label, cls] = TOR_STATE[t.state] || ['•', t.state, 'wait'];
   const paused = isPaused(t.state);
   const icoPlay = '<svg viewBox="0 0 24 24" width="15" height="15"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>';
@@ -1064,8 +1066,9 @@ function torRow(t, open, intId, askDel) {
   const btn = canEdit() ? `<button type="button" class="iconbtn tor-btn" data-tor-op="${paused ? 'resume' : 'pause'}" data-hash="${esc(t.hash)}" data-int="${esc(intId || '')}" title="${paused ? 'Reprendre' : 'Mettre en pause'}">${paused ? icoPlay : icoPause}</button>` : '';
   const right = t.progress < 100 && !paused ? `${fmtSpeed(t.dlspeed)} · ${fmtEta(t.eta)}` : fmtBytes(t.size);
   return `
-    <div class="tor ${open ? 'open' : ''} st-${cls}" data-hash="${esc(t.hash)}">
-      <div class="tor-row" data-tor-toggle="${esc(t.hash)}">
+    <div class="tor ${open ? 'open' : ''} ${sel ? 'sel' : ''} st-${cls}" data-hash="${esc(t.hash)}">
+      <div class="tor-row ${canEdit() ? 'sel-on' : ''}" data-tor-toggle="${esc(t.hash)}">
+        ${canEdit() ? `<input type="checkbox" class="tor-chk" data-tor-sel="${esc(t.hash)}" data-int="${esc(intId || '')}" ${sel ? 'checked' : ''} aria-label="Sélectionner ${esc(t.name)}">` : ''}
         <span class="tor-ico" title="${esc(label)}">${ico}</span>
         <span class="tor-name" title="${esc(t.name)}">${esc(t.name)}</span>
         <span class="tor-pct">${t.progress.toFixed(t.progress < 100 ? 1 : 0).replace('.', ',')} %</span>
@@ -2940,13 +2943,47 @@ const RENDER = {
   torrents: {
     static: () => (canEdit() ? `
       <form class="add-row" data-add>
-        <input class="input" name="magnet" placeholder="Lien magnet ou URL .torrent…">
-        <label class="btn" title="Envoyer un fichier .torrent">📎<input type="file" accept=".torrent,application/x-bittorrent" hidden name="file"></label>
+        <input class="input" name="magnet" placeholder="Lien magnet ou URL .torrent… (ou glisse un .torrent ici)">
+        <label class="btn" title="Envoyer un ou plusieurs fichiers .torrent (ou glisse-les sur le widget)">📎<input type="file" accept=".torrent,application/x-bittorrent" multiple hidden name="file"></label>
         <button class="btn primary add-plus" type="submit" title="Ajouter le torrent" aria-label="Ajouter le torrent"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
       </form>` : ''),
     bind(w, el) {
       S.tor ||= {};
+      const repaint = () => { if (S.cache[w.id]) paintWidget(w, S.cache[w.id]); };
+      el.addEventListener('change', e => {
+        const c = e.target.closest('[data-tor-sel]');
+        const sel = torSel(w);
+        if (c) { sel.all = false; sel.ask = false; c.checked ? sel.set.add(c.dataset.torSel) : sel.set.delete(c.dataset.torSel); repaint(); return; }
+        if (e.target.closest('[data-tor-selall]')) {
+          const list = S.cache[w.id]?.torrents || [];
+          sel.ask = false; sel.all = false;
+          if (e.target.checked) list.forEach(t => sel.set.add(t.hash)); else sel.set.clear();
+          repaint();
+        }
+      });
       el.addEventListener('click', async e => {
+        if (e.target.closest('.tor-chk')) { e.stopPropagation(); return; } // la case ne déplie pas la ligne
+        const bk = e.target.closest('[data-tor-bulk]');
+        if (bk) {
+          const sel = torSel(w), k = bk.dataset.torBulk;
+          if (k === 'none') { sel.set.clear(); sel.all = false; sel.ask = false; return repaint(); }
+          if (k === 'all') { sel.all = true; return repaint(); }
+          if (k === 'ask') { sel.ask = true; return repaint(); }
+          if (k === 'cancel') { sel.ask = false; return repaint(); }
+          const d = S.cache[w.id] || {};
+          const op = k.startsWith('del') ? 'delete' : k;
+          const body = { op, integrationId: d.integrationId || undefined, ...(sel.all ? { all: true } : { hashes: [...sel.set] }), ...(op === 'delete' ? { deleteFiles: k === 'del-files' } : {}) };
+          const n = sel.all ? (d.total ?? 0) : sel.set.size;
+          $$('[data-tor-bulk]', el).forEach(b => { b.disabled = true; });
+          try {
+            await api(`/widgets/${pageOf(w)}/${w.id}/action`, { method: 'POST', body });
+            toast(op === 'delete' ? `${n} torrent${n > 1 ? 's' : ''} supprimé${n > 1 ? 's' : ''}${k === 'del-files' ? ', fichiers compris' : ' (fichiers conservés)'}` : op === 'pause' ? `${n} torrent${n > 1 ? 's' : ''} en pause` : `${n} torrent${n > 1 ? 's' : ''} repris`);
+            if (op === 'delete') { sel.set.clear(); sel.all = false; S.tor[w.id] = null; }
+            sel.ask = false;
+          } catch (err) { toast(err.message, true); }
+          setTimeout(() => loadWidget(w), 600);
+          return;
+        }
         const op = e.target.closest('[data-tor-op]');
         if (op) {
           e.stopPropagation();
@@ -2983,25 +3020,53 @@ const RENDER = {
       });
       const form = $('[data-add]', el);
       if (!form) return;
-      const send = async body => {
+      const send = async (body, quiet) => {
         try {
           await api(`/widgets/${pageOf(w)}/${w.id}/action`, { method: 'POST', body: { op: 'add', ...body } });
-          toast('Torrent ajouté ✓');
+          if (!quiet) toast('Torrent ajouté ✓');
           form.reset();
           setTimeout(() => loadWidget(w), 1000);
-        } catch (e) { toast(e.message, true); }
+          return true;
+        } catch (e) { toast(e.message, true); return false; }
       };
+      const readB64 = file => new Promise((ok, ko) => { const rd = new FileReader(); rd.onload = () => ok(rd.result.split(',')[1]); rd.onerror = ko; rd.readAsDataURL(file); });
+      // glisser-déposer : fichiers .torrent (un ou plusieurs) ou lien magnet / URL sur tout le widget
+      const card = el.closest('.widget') || el;
+      const wantDrop = e => [...(e.dataTransfer?.types || [])].some(t => t === 'Files' || t === 'text/uri-list' || t === 'text/plain');
+      let depth = 0;
+      card.addEventListener('dragenter', e => { if (!wantDrop(e)) return; e.preventDefault(); depth++; card.classList.add('tor-drop'); });
+      card.addEventListener('dragover', e => { if (!wantDrop(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+      card.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; card.classList.remove('tor-drop'); } });
+      card.addEventListener('drop', async e => {
+        if (!wantDrop(e)) return;
+        e.preventDefault(); depth = 0; card.classList.remove('tor-drop');
+        const files = [...(e.dataTransfer.files || [])];
+        if (files.length) {
+          const tor = files.filter(f => /\.torrent$/i.test(f.name) || f.type === 'application/x-bittorrent');
+          if (!tor.length) return toast('Dépose un fichier .torrent (ou un lien magnet)', true);
+          let ok = 0;
+          for (const f of tor) if (await send({ fileBase64: await readB64(f), fileName: f.name }, true)) ok++;
+          if (ok) toast(ok > 1 ? `${ok} torrents ajoutés ✓` : 'Torrent ajouté ✓');
+          if (tor.length < files.length) toast(`${files.length - tor.length} fichier(s) ignoré(s) : ce ne sont pas des .torrent`, true);
+          return;
+        }
+        const txt = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split(/\r?\n/).map(x => x.trim()).filter(x => x && !x.startsWith('#'));
+        const links = txt.filter(x => /^(magnet:\?|https?:\/\/)/i.test(x));
+        if (!links.length) return toast('Lien magnet ou URL .torrent attendu', true);
+        let ok = 0;
+        for (const m of links) if (await send({ magnet: m }, true)) ok++;
+        if (ok) toast(ok > 1 ? `${ok} torrents ajoutés ✓` : 'Torrent ajouté ✓');
+      });
       form.addEventListener('submit', e => {
         e.preventDefault();
         const m = form.magnet.value.trim();
         if (m) send({ magnet: m });
       });
-      form.file.addEventListener('change', () => {
-        const file = form.file.files[0];
-        if (!file) return;
-        const rd = new FileReader();
-        rd.onload = () => send({ fileBase64: rd.result.split(',')[1], fileName: file.name });
-        rd.readAsDataURL(file);
+      form.file.addEventListener('change', async () => {
+        const files = [...form.file.files];
+        let ok = 0;
+        for (const f of files) if (await send({ fileBase64: await readB64(f), fileName: f.name }, true)) ok++;
+        if (ok) toast(ok > 1 ? `${ok} torrents ajoutés ✓` : 'Torrent ajouté ✓');
       });
     },
     dyn(d, w) {
@@ -3011,10 +3076,34 @@ const RENDER = {
       const conn = { connected: '<span class="st-running">● Connecté</span>', firewalled: '<span class="st-paused">● Derrière un pare-feu</span>', disconnected: '<span class="st-exited">● Déconnecté</span>' }[d.connection] || '';
       const list = d.torrents || [];
       const active = list.filter(t => !isPaused(t.state) && t.progress < 100).length;
+      const sel = torSel(w);
+      queueMicrotask(() => $$('[data-tor-selall][data-mixed]').forEach(x => { x.indeterminate = true; }));
+      // garder seulement les torrents encore présents
+      const here = new Set(list.map(t => t.hash));
+      for (const h of [...sel.set]) if (!here.has(h)) sel.set.delete(h);
+      const total = d.total ?? list.length;
+      if (sel.all && !list.length) sel.all = false;
+      const n = sel.all ? total : sel.set.size;
+      const allShown = list.length > 0 && list.every(t => sel.set.has(t.hash));
+      const bar = canEdit() && n ? (sel.ask ? `<div class="tor-bulk ask">
+          <span>Supprimer <b>${n === total && (sel.all || allShown) ? `les ${n}` : n} torrent${n > 1 ? 's' : ''}</b> ?</span>
+          <button type="button" class="btn sm" data-tor-bulk="del-keep">Garder les fichiers</button>
+          <button type="button" class="btn sm danger" data-tor-bulk="del-files">Supprimer aussi les fichiers</button>
+          <button type="button" class="btn sm" data-tor-bulk="cancel">Annuler</button></div>`
+        : `<div class="tor-bulk">
+          <span><b>${n}</b> sélectionné${n > 1 ? 's' : ''}${sel.all ? ' (tous, y compris ceux non affichés)' : ''}</span>
+          ${!sel.all && allShown && total > list.length ? `<button type="button" class="btn sm link" data-tor-bulk="all">Sélectionner les ${total} torrents</button>` : ''}
+          <span class="sp"></span>
+          <button type="button" class="btn sm" data-tor-bulk="pause">⏸ Pause</button>
+          <button type="button" class="btn sm" data-tor-bulk="resume">▶ Reprendre</button>
+          <button type="button" class="btn sm danger" data-tor-bulk="ask">🗑 Supprimer</button>
+          <button type="button" class="btn sm" data-tor-bulk="none" title="Tout désélectionner">✕</button></div>`) : '';
       return `
-        <div class="speeds"><span>↓ <b>${fmtSpeed(d.dl)}</b></span><span>↑ <b>${fmtSpeed(d.ul)}</b></span><span class="small">${conn}</span>
-          <span class="muted small" style="margin-left:auto">${list.length} torrent(s) · ${active} en cours</span></div>
-        <div class="tor-list">${list.map(t => torRow(t, open === t.hash, d.integrationId, open === t.hash && S.torDel?.[w.id] === t.hash)).join('') || '<div class="empty">Aucun torrent</div>'}</div>`;
+        <div class="speeds">${canEdit() && list.length ? `<input type="checkbox" class="tor-chk" data-tor-selall ${allShown || sel.all ? 'checked' : ''} ${n && !allShown && !sel.all ? 'data-mixed' : ''} title="Tout sélectionner" aria-label="Tout sélectionner">` : ''}
+          <span>↓ <b>${fmtSpeed(d.dl)}</b></span><span>↑ <b>${fmtSpeed(d.ul)}</b></span><span class="small">${conn}</span>
+          <span class="muted small" style="margin-left:auto">${total > list.length ? `${list.length} affichés sur ${total}` : `${list.length} torrent(s)`} · ${active} en cours</span></div>
+        ${bar}
+        <div class="tor-list">${list.map(t => torRow(t, open === t.hash, d.integrationId, open === t.hash && S.torDel?.[w.id] === t.hash, sel.all || sel.set.has(t.hash))).join('') || `<div class="empty">Aucun torrent${canEdit() ? ' · glisse un fichier .torrent ou un lien magnet ici pour l\'ajouter' : ''}</div>`}</div>`;
     }
   },
 

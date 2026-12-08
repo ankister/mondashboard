@@ -75,7 +75,7 @@ Un explorateur de fichiers WebDAV en deux colonnes, avec une machine au choix da
 
 ### Médias
 
-Ce qui est en cours de lecture sur Plex et Jellyfin, et les torrents qBittorrent, avec ajout d'un lien magnet ou d'un fichier `.torrent`.
+Ce qui est en cours de lecture sur Plex et Jellyfin, et les torrents qBittorrent : ajout par lien magnet ou fichier `.torrent` (aussi en les glissant sur le widget), sélection multiple pour mettre en pause, reprendre ou supprimer, y compris tous les torrents d'un coup.
 
 ![Onglet Médias](docs/images/medias.png)
 
@@ -117,7 +117,7 @@ Barre de recherche avec DuckDuckGo, Google, Bing, Qwant, Ecosia, Brave, Startpag
 | **Sauvegardes** | État, historique, volume protégé, retards, lancement manuel | Backrest, rest-server (restic) |
 | **Home Assistant (entités)** | Entités pilotables en tuiles ou en liste | Home Assistant |
 | **Activité Plex / Jellyfin** | Lectures en cours, progression, transcodage | Plex, Jellyfin |
-| **Torrents** | Téléchargements, débits, ajout de torrents | qBittorrent |
+| **Torrents** | Téléchargements, débits, pause / reprise ; sélection multiple (ou tous les torrents) pour mettre en pause, reprendre ou supprimer avec ou sans les fichiers ; ajout par lien magnet, fichier(s) .torrent ou glisser-déposer sur le widget | qBittorrent |
 | **Flux RSS** | Derniers articles, non lus | FreshRSS, flux RSS / Atom |
 | **Lecteur RSS (FreshRSS)** | Lecteur complet avec partage sur les réseaux sociaux | FreshRSS |
 | **Karakeep (à lire)** | Articles enregistrés pour plus tard, lecture dans la page, archivage et favoris | Karakeep |
