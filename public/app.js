@@ -4421,6 +4421,225 @@ function pickWidgetType() {
 }
 
 // ---------- icônes (onglets, barre de titre) : Lucide (ISC) ou emoji ----------
+// ---------- Freebox ----------
+const FBX_TYPES = {
+  smartphone: 'smartphone', laptop: 'laptop', workstation: 'monitor', nas: 'hard-drive', tablet: 'tablet', printer: 'printer', television: 'tv',
+  vg_console: 'gamepad-2', freebox_player: 'tv-minimal', freebox_server: 'router', freebox_delta: 'router', networking_device: 'router', ip_camera: 'camera',
+  ip_phone: 'phone', multimedia_device: 'speaker', car: 'car', other: 'circle-help'
+};
+const FBX_MEDIA = { ftth: 'Fibre', xdsl: 'ADSL / VDSL', backup_4g: '4G (secours)', rfc2684: 'ADSL' };
+const FBX_ENC = { wpa23_psk: 'WPA2/WPA3', wpa3_sae: 'WPA3', wpa2_psk_ccmp: 'WPA2', wpa2_psk_auto: 'WPA2', wpa12_psk_auto: 'WPA/WPA2', wpa_psk_auto: 'WPA', wep: 'WEP', none: 'Ouvert' };
+const FBX_TABS = [['sum', 'Résumé'], ['devices', 'Appareils'], ['conn', 'Connexion'], ['wifi', 'Wi-Fi'], ['net', 'Réseau local'], ['ports', 'Redirections'], ['calls', 'Appels']];
+const fbxBits = b => { // débit en bit/s
+  if (!b) return '0';
+  const u = ['bit/s', 'kbit/s', 'Mbit/s', 'Gbit/s']; let i = 0;
+  while (b >= 1000 && i < 3) { b /= 1000; i++; }
+  return `${b.toLocaleString('fr-FR', { maximumFractionDigits: b < 10 ? 1 : 0 })} ${u[i]}`;
+};
+const fbxAgo = s => (s ? relTime(new Date(s * 1000).toISOString()) : '');
+const fbxErr = (d, k) => (d.fbxErrors?.[k] ? `<div class="w-warn">⚠ ${esc(d.fbxErrors[k])}</div>` : '');
+const fbxIpSort = (a, b) => (a.ipv4[0] || '999').localeCompare(b.ipv4[0] || '999', 'en', { numeric: true });
+
+function fbxRate(label, rate, max, cls) {
+  const bits = (rate || 0) * 8, p = max ? Math.min(100, bits / max * 100) : 0;
+  return `<div class="fbx-rate ${cls}"><div class="fbx-rate-h"><span>${label}</span><b>${fbxBits(bits)}</b><span class="muted small">/ ${fbxBits(max)}</span></div><div class="fbx-bar"><i style="width:${p.toFixed(1)}%"></i></div></div>`;
+}
+
+const FBX = {
+  sum(d, w) {
+    const c = d.conn, s = d.system, h = d.hosts || [], wf = d.wifi;
+    const on = h.filter(x => x.active);
+    return `<div class="fbx-head">${symHtml('lucide:router')}<b>${esc(s?.model || 'Freebox')}</b>
+        ${c ? `<span class="fbx-pill ${c.state === 'up' ? 'ok' : 'ko'}">${c.state === 'up' ? 'En ligne' : 'Hors ligne'} · ${esc(FBX_MEDIA[c.media] || c.media || '')}</span>` : ''}
+        ${s?.uptimeVal ? `<span class="muted small">allumée depuis ${esc(fmtEta(s.uptimeVal))}</span>` : ''}</div>
+      ${c ? `<div class="fbx-rates">${fbxRate('↓ Réception', c.rateDown, c.bwDown, 'dn')}${fbxRate('↑ Envoi', c.rateUp, c.bwUp, 'up')}</div>` : fbxErr(d, 'conn')}
+      <div class="fbx-tiles">
+        <div data-fbx-go="devices"><b>${on.length}</b><span>appareils connectés</span><small class="muted">${h.length} connus</small></div>
+        <div data-fbx-go="wifi"><b class="${wf ? (wf.enabled ? 'fbx-ok' : 'fbx-ko') : ''}">${wf ? (wf.enabled ? 'Actif' : 'Coupé') : '—'}</b><span>Wi-Fi</span><small class="muted">${wf ? wf.bss.reduce((a, b) => a + b.stations, 0) + ' en Wi-Fi' : ''}</small></div>
+        <div data-fbx-go="conn"><b class="mono fbx-ip">${esc(c?.ipv4 || '—')}</b><span>IPv4 publique</span><small class="muted">${c?.ipv6 ? 'IPv6 active' : ''}</small></div>
+        <div data-fbx-go="ports"><b>${d.ports ? d.ports.filter(x => x.enabled).length : '—'}</b><span>redirections actives</span><small class="muted">${d.ports ? d.ports.length + ' au total' : ''}</small></div>
+      </div>`;
+  },
+
+  devices(d, w, opts = {}) {
+    const cfg = w.config || {};
+    let list = d.hosts;
+    if (!list) return fbxErr(d, 'hosts') || '<div class="empty">Aucun appareil</div>';
+    const f = opts.filter || cfg.filter || 'Tous';
+    const counts = { Tous: list.length, Connectés: list.filter(x => x.active).length, 'Wi-Fi': list.filter(x => x.active && x.link === 'wifi').length, Ethernet: list.filter(x => x.active && x.link === 'ethernet').length };
+    if (f === 'Connectés') list = list.filter(x => x.active);
+    if (f === 'Wi-Fi') list = list.filter(x => x.active && x.link === 'wifi');
+    if (f === 'Ethernet') list = list.filter(x => x.active && x.link === 'ethernet');
+    if (opts.hideInactive) list = list.filter(x => x.active);
+    if (cfg.sort === 'Adresse IP') list = [...list].sort(fbxIpSort);
+    if (cfg.sort === 'Nom') list = [...list].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    const sig = x => (x.signal == null ? '' : x.signal >= -55 ? 'fort' : x.signal >= -67 ? 'moyen' : 'faible');
+    const row = x => `<div class="fbx-dev ${x.active ? '' : 'off'}">
+        <span class="fbx-ic" title="${esc(x.type)}">${symHtml('lucide:' + (FBX_TYPES[x.type] || 'circle-help'))}</span>
+        <span class="fbx-dn"><span class="fbx-nm"><b title="${esc(x.vendor)}">${esc(x.name)}</b>${x.fixed ? '<span class="fbx-tag" title="Bail DHCP statique">IP fixe</span>' : ''}</span>
+          <small class="muted">${x.active ? (x.link === 'wifi' ? `${symHtml('lucide:wifi')} ${esc(x.band || 'Wi-Fi')}${x.signal != null ? ` · ${x.signal} dBm (${sig(x)})` : ''}` : x.link === 'ethernet' ? `${symHtml('lucide:ethernet-port')} Ethernet` : 'connecté') : `vu ${esc(fbxAgo(x.lastSeen))}`}${(opts.showMac ?? cfg.showMac) && x.mac ? ` · <span class="mono">${esc(x.mac)}</span>` : ''}</small></span>
+        <span class="fbx-ipc"><span class="mono" data-copyip="${esc(x.ipv4[0] || '')}" title="Copier">${esc(x.ipv4[0] || '—')}</span>${cfg.showV6 && x.ipv6[0] ? `<small class="mono muted">${esc(x.ipv6[0])}</small>` : ''}</span>
+        ${canEdit() && !x.active && x.mac ? `<button class="btn sm icon-sm" data-fbx-wol="${esc(x.mac)}" data-name="${esc(x.name)}" title="Allumer à distance (Wake-on-LAN)">${symHtml('lucide:power')}</button>` : '<span></span>'}
+      </div>`;
+    return `<div class="fbx-chips">${Object.entries(counts).map(([k, n]) => `<button class="chip ${k === f ? 'on' : ''}" data-fbx-f="${k}">${k} <b>${n}</b></button>`).join('')}</div>
+      <div class="fbx-devs">${list.map(row).join('') || '<div class="empty">Aucun appareil</div>'}</div>${fbxErr(d, 'hosts')}`;
+  },
+
+  conn(d) {
+    const c = d.conn;
+    if (!c) return fbxErr(d, 'conn');
+    return `<div class="fbx-head"><span class="fbx-pill ${c.state === 'up' ? 'ok' : 'ko'}">${c.state === 'up' ? 'Connectée' : esc(c.state || 'Hors ligne')}</span><b>${esc(FBX_MEDIA[c.media] || c.media || '')}</b>${d.system?.model ? `<span class="muted small">${esc(d.system.model)}</span>` : ''}</div>
+      <div class="fbx-rates">${fbxRate('↓ Réception', c.rateDown, c.bwDown, 'dn')}${fbxRate('↑ Envoi', c.rateUp, c.bwUp, 'up')}</div>
+      <dl class="fbx-kv">
+        <dt>IPv4 publique</dt><dd class="mono" data-copyip="${esc(c.ipv4 || '')}">${esc(c.ipv4 || '—')}</dd>
+        <dt>IPv6</dt><dd class="mono">${esc(c.ipv6 || '—')}</dd>
+        <dt>Débit maximal</dt><dd>${fbxBits(c.bwDown)} ↓ · ${fbxBits(c.bwUp)} ↑</dd>
+        <dt>Échangé depuis l'allumage</dt><dd>${fmtBytes(c.bytesDown)} ↓ · ${fmtBytes(c.bytesUp)} ↑</dd>
+      </dl>`;
+  },
+
+  wifi(d) {
+    const wf = d.wifi;
+    if (!wf) return fbxErr(d, 'wifi');
+    const hosts = (d.hosts || []).filter(x => x.active && x.link === 'wifi');
+    const perBand = b => hosts.filter(x => x.band === b).length;
+    return `<div class="fbx-head">${symHtml(wf.enabled ? 'lucide:wifi' : 'lucide:wifi-off')}<b class="${wf.enabled ? 'fbx-ok' : 'fbx-ko'}">Wi-Fi ${wf.enabled ? 'actif' : 'coupé'}</b>
+        ${canEdit() ? `<button class="btn sm ${wf.enabled ? 'danger' : 'primary'} fbx-right" data-fbx-wifi="${wf.enabled ? 0 : 1}">${wf.enabled ? 'Couper le Wi-Fi' : 'Activer le Wi-Fi'}</button>` : ''}</div>
+      <div class="fbx-bands">${wf.aps.map(a => `<div class="fbx-band ${a.state === 'active' ? '' : 'off'}"><b>${esc(a.band)}</b>
+        <span>canal ${esc(a.channel ?? '—')}${a.width ? ` · ${esc(a.width)} MHz` : ''}</span><small class="muted">${a.state === 'active' ? `${perBand(a.band)} appareil${perBand(a.band) > 1 ? 's' : ''}` : 'inactive'}</small></div>`).join('')}</div>
+      <div class="fbx-ssids">${wf.bss.filter((b, i, all) => all.findIndex(o => o.ssid === b.ssid && o.enabled === b.enabled) === i).map(b => {
+        const same = wf.bss.filter(o => o.ssid === b.ssid && o.enabled === b.enabled);
+        return `<div class="fbx-ssid ${b.enabled ? '' : 'off'}">${symHtml(b.enabled ? 'lucide:wifi' : 'lucide:wifi-off')}<b>${esc(b.ssid || '(sans nom)')}</b>
+          <span class="muted small">${esc(FBX_ENC[b.encryption] || b.encryption || '')}${b.hidden ? ' · masqué' : ''}${b.enabled ? '' : ' · désactivé'}</span>
+          <span class="fbx-right small">${b.enabled ? same.reduce((a, o) => a + o.stations, 0) + ' connecté(s)' : ''}</span></div>`;
+      }).join('')}</div>${fbxErr(d, 'wifi')}`;
+  },
+
+  net(d) {
+    const n = d.net;
+    if (!n) return fbxErr(d, 'net');
+    const dh = n.dhcp;
+    return `<dl class="fbx-kv">
+        <dt>Adresse de la Freebox</dt><dd class="mono">${esc(n.ip)}</dd>
+        <dt>Nom sur le réseau</dt><dd>${esc(n.name || '')}${n.dnsName ? ` <span class="mono muted">(${esc(n.dnsName)})</span>` : ''}</dd>
+        <dt>Mode</dt><dd>${n.mode === 'bridge' ? 'Bridge (la Freebox ne fait pas routeur)' : 'Routeur'}</dd>
+        <dt>Serveur DHCP</dt><dd>${dh.enabled ? `<span class="fbx-ok">actif</span> · <span class="mono">${esc(dh.start)} → ${esc(dh.end)}</span>` : '<span class="fbx-ko">désactivé</span>'}</dd>
+        <dt>Passerelle · masque</dt><dd class="mono">${esc(dh.gateway || '—')} · ${esc(dh.netmask || '—')}</dd>
+        <dt>DNS distribués</dt><dd>${dh.dns.length ? dh.dns.map(x => `<span class="mono fbx-dns">${esc(x)}</span>`).join('') : '<span class="muted">ceux de la Freebox</span>'}</dd>
+        <dt>Baux</dt><dd>${n.statics.length} fixe${n.statics.length > 1 ? 's' : ''} · ${n.leases} dynamique${n.leases > 1 ? 's' : ''}${dh.sticky ? ' · même IP à chaque connexion' : ''}</dd>
+      </dl>
+      ${n.statics.length ? `<div class="fbx-sub muted">Baux DHCP statiques</div><table class="fbx-tab"><tbody>${n.statics.map(s => `<tr><td class="mono">${esc(s.ip)}</td><td>${esc(s.name || '—')}${s.comment ? ` <small class="muted">· ${esc(s.comment)}</small>` : ''}</td><td class="mono muted small">${esc(s.mac)}</td></tr>`).join('')}</tbody></table>` : ''}`;
+  },
+
+  ports(d) {
+    const p = d.ports;
+    if (!p) return fbxErr(d, 'ports');
+    if (!p.length) return '<div class="empty">Aucune redirection de port</div>';
+    const wan = x => (x.wanEnd && x.wanEnd !== x.wanStart ? `${x.wanStart}-${x.wanEnd}` : x.wanStart);
+    return `<table class="fbx-tab fbx-ports"><thead><tr><th></th><th>Port</th><th>Vers</th><th>Description</th></tr></thead><tbody>${p.map(x => `
+      <tr class="${x.enabled ? '' : 'off'}"><td>${canEdit() ? `<label class="fbx-sw" title="${x.enabled ? 'Désactiver' : 'Activer'}"><input type="checkbox" data-fbx-port="${x.id}" ${x.enabled ? 'checked' : ''}><i></i></label>` : (x.enabled ? '●' : '○')}</td>
+        <td class="mono">${esc(String(wan(x)))} <small class="muted">${esc(String(x.proto || '').toUpperCase())}</small></td>
+        <td class="mono">${esc(x.lanIp)}:${esc(String(x.lanPort))}${x.host ? ` <small class="muted">${esc(x.host)}</small>` : ''}</td>
+        <td>${esc(x.comment)}${x.src ? ` <small class="muted">depuis ${esc(x.src)}</small>` : ''}</td></tr>`).join('')}</tbody></table>`;
+  },
+
+  system(d, w, opts = {}) {
+    const s = d.system;
+    if (!s) return fbxErr(d, 'system');
+    const tc = v => (v >= 80 ? 'fbx-ko' : v >= 70 ? 'fbx-warn' : 'fbx-ok');
+    const reboot = canEdit() ? `<button class="btn sm danger fbx-right" data-fbx-reboot>${symHtml('lucide:rotate-ccw')} Redémarrer</button>` : '';
+    return `<div class="fbx-head">${opts.sub ? `<span class="fbx-sub muted">Boîtier</span>` : `${symHtml('lucide:router')}<b>${esc(s.model)}</b>`}${reboot}</div>
+      <div class="fbx-sens">${s.sensors.map(x => `<div><b class="${tc(x.value)}">${x.value} °C</b><span>${esc(String(x.name).replace(/^Température /, ''))}</span></div>`).join('')}
+        ${s.fans.map(x => `<div><b>${Number(x.value).toLocaleString('fr-FR')}</b><span>${esc(x.name)} (tr/min)</span></div>`).join('')}</div>
+      <dl class="fbx-kv">
+        <dt>Allumée depuis</dt><dd>${esc(s.uptimeVal ? fmtEta(s.uptimeVal) : s.uptime || '—')}</dd>
+        <dt>Firmware</dt><dd>${esc(s.firmware || '—')}</dd>
+        ${d.conn && !opts.sub ? `<dt>Connexion</dt><dd>${esc(FBX_MEDIA[d.conn.media] || d.conn.media || '')} · ${d.conn.state === 'up' ? '<span class="fbx-ok">en ligne</span>' : '<span class="fbx-ko">hors ligne</span>'}</dd>` : ''}
+        <dt>Adresse MAC</dt><dd class="mono">${esc(s.mac || '—')}</dd>
+      </dl>`;
+  },
+
+  calls(d) {
+    const c = d.calls;
+    if (!c) return fbxErr(d, 'calls');
+    if (!c.length) return '<div class="empty">Aucun appel</div>';
+    const IC = { missed: ['phone-missed', 'fbx-ko', 'manqué'], accepted: ['phone-incoming', 'fbx-ok', 'reçu'], outgoing: ['phone-outgoing', '', 'émis'] };
+    return `<div class="fbx-calls">${c.map(x => {
+      const [ic, cl, lb] = IC[x.type] || IC.accepted;
+      return `<div class="fbx-call ${x.isNew ? 'new' : ''}"><span class="${cl}" title="Appel ${lb}">${symHtml('lucide:' + ic)}</span><b>${esc(x.name || x.number)}</b>${x.name ? `<span class="mono muted small">${esc(x.number)}</span>` : ''}
+        <span class="fbx-right muted small">${esc(fbxAgo(x.date))}${x.duration ? ` · ${fmtEta(x.duration)}` : ''}</span></div>`;
+    }).join('')}</div>`;
+  }
+};
+
+async function fbxAction(w, body, okMsg) {
+  try {
+    await api(`/widgets/${pageOf(w)}/${w.id}/action`, { method: 'POST', body: { fbx: 1, ...body } });
+    toast(okMsg);
+  } catch (err) { toast(err.message, true); }
+  for (const x of (page()?.widgets || []).filter(x => WIDGET_FBX.has(x.type))) { delete S.cache[x.id]; loadWidget(x); }
+}
+const WIDGET_FBX = new Set(['freebox', 'fbxdevices', 'fbxconn', 'fbxwifi', 'fbxnet', 'fbxports', 'fbxsystem']);
+const fbxTabKey = w => 'hd_fbx_tab_' + w.id;
+const fbxFilter = {}; // widgetId -> filtre d'appareils choisi
+
+function fbxBind(w, el) {
+  el.addEventListener('click', async e => {
+    const t = e.target.closest('[data-fbx-tab],[data-fbx-go]');
+    if (t && w.type === 'freebox') {
+      localStorageSet(fbxTabKey(w), t.dataset.fbxTab || t.dataset.fbxGo);
+      if (S.cache[w.id]) paintWidget(w, S.cache[w.id]);
+      return;
+    }
+    const f = e.target.closest('[data-fbx-f]');
+    if (f) { fbxFilter[w.id] = f.dataset.fbxF; if (S.cache[w.id]) paintWidget(w, S.cache[w.id]); return; }
+    const ip = e.target.closest('[data-copyip]');
+    if (ip && ip.dataset.copyip) { copyText(ip.dataset.copyip); return; }
+    const intId = S.cache[w.id]?.integrationId;
+    const wol = e.target.closest('[data-fbx-wol]');
+    if (wol) return fbxAction(w, { integrationId: intId, op: 'wol', mac: wol.dataset.fbxWol }, `Demande de réveil envoyée à ${wol.dataset.name}`);
+    const wf = e.target.closest('[data-fbx-wifi]');
+    if (wf) {
+      const on = wf.dataset.fbxWifi === '1';
+      if (!on && !confirm('Couper le Wi-Fi de la Freebox ? Les appareils en Wi-Fi (et peut-être cet appareil) perdront la connexion ; il faudra le réactiver depuis un appareil en Ethernet ou l\'application Freebox.')) return;
+      return fbxAction(w, { integrationId: intId, op: 'wifi', enabled: on }, on ? 'Wi-Fi activé ✓' : 'Wi-Fi coupé');
+    }
+    if (e.target.closest('[data-fbx-reboot]')) {
+      if (!confirm('Redémarrer la Freebox ? Internet, le Wi-Fi, la télévision et le téléphone seront coupés quelques minutes.')) return;
+      return fbxAction(w, { integrationId: intId, op: 'reboot' }, 'Redémarrage de la Freebox demandé');
+    }
+  });
+  el.addEventListener('change', e => {
+    const p = e.target.closest('[data-fbx-port]');
+    if (!p) return;
+    fbxAction(w, { integrationId: S.cache[w.id]?.integrationId, op: 'port', id: Number(p.dataset.fbxPort), enabled: p.checked }, p.checked ? 'Redirection activée ✓' : 'Redirection désactivée');
+  });
+}
+
+const fbxRender = section => ({
+  bind: fbxBind,
+  dyn(d, w) {
+    if (d.offline) return '<div class="empty">Freebox injoignable</div>';
+    const cfg = w.config || {};
+    if (section !== 'all') {
+      const k = section === 'devices' ? 'devices' : section;
+      return `<div class="fbx">${FBX[k](d, w, { filter: fbxFilter[w.id] })}</div>`;
+    }
+    const def = { 'Résumé': 'sum', 'Appareils': 'devices', 'Connexion': 'conn', 'Wi-Fi': 'wifi', 'Réseau local': 'net', 'Redirections': 'ports', 'Appels': 'calls' }[cfg.tab] || 'sum';
+    let tab = localStorageGet(fbxTabKey(w)) || def;
+    if (tab === 'system') tab = 'sum';
+    const tabs = FBX_TABS;
+    if (!tabs.some(([k]) => k === tab)) tab = 'sum';
+    const body = tab === 'sum' ? FBX.sum(d, w) + FBX.system(d, w, { sub: true })
+      : FBX[tab](d, w, { filter: fbxFilter[w.id], hideInactive: cfg.showInactive === false, showMac: cfg.showMac });
+    return `<div class="fbx"><div class="fbx-tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-fbx-tab="${k}">${l}</button>`).join('')}</div>${body}</div>`;
+  }
+});
+Object.assign(RENDER, {
+  freebox: fbxRender('all'), fbxdevices: fbxRender('devices'), fbxconn: fbxRender('conn'), fbxwifi: fbxRender('wifi'),
+  fbxnet: fbxRender('net'), fbxports: fbxRender('ports'), fbxsystem: fbxRender('system')
+});
+
 function symHtml(v) {
   const m = /^lucide:([a-z0-9-]{1,60})$/.exec(v || '');
   if (m) return `<span class="lic" style="--i:url('/icons/lucide/${m[1]}.svg')" role="img" aria-label="${m[1]}"></span>`;
@@ -4872,7 +5091,7 @@ const INT_LOOK = {
   mastodon: ['social', 'mastodon', '#6364ff'], bluesky: ['social', 'bluesky', '#1185fe'], threads: ['social', 'threads', '#101010'],
   xsocial: ['social', 'x', '#101010'], demosocial: ['social', 'lucide:share-2', '#6b7280'],
   karakeep: ['read', 'karakeep', '#7c5cff'], demoreadlater: ['read', 'lucide:bookmark-plus', '#6b7280'],
-  webdav: ['files', 'lucide:folder-network', '#0ea5e9']
+  webdav: ['files', 'lucide:folder-network', '#0ea5e9'], freebox: ['net', 'lucide:router', '#cd1e25']
 };
 function intIcon(type) {
   const [, ic, col] = INT_LOOK[type] || ['other', 'lucide:plug', '#6b7280'];
@@ -4931,6 +5150,9 @@ function integrationForm(box, m, it) {
     const v = it.config?.[f.key] ?? f.default ?? '';
     if (f.type === 'checkbox') return `<label class="chk"><input type="checkbox" name="${f.key}" ${v ? 'checked' : ''}> ${esc(f.label)}</label>`;
     if (f.type === 'select') return `<label>${esc(f.label)}<select name="${f.key}">${f.options.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+    if (f.freeboxPair) return `<div class="fbx-pair"><input type="hidden" name="${f.key}">
+      <div class="fbx-pair-st" id="fbxPairSt">${it.secretsSet?.[f.key] ? `<span class="fbx-ok">${symHtml('lucide:link')} Freebox associée</span>` : `<span class="muted">${symHtml('lucide:unlink')} Pas encore associée</span>`}</div>
+      <button class="btn ${it.secretsSet?.[f.key] ? '' : 'primary'}" type="button" data-fbx-pair>${it.secretsSet?.[f.key] ? 'Associer à nouveau' : 'Associer la Freebox'}</button></div>`;
     if (f.type === 'password') return `<label>${esc(f.label)}${f.required && !it.secretsSet?.[f.key] ? ' *' : ''}<input type="password" name="${f.key}" autocomplete="new-password" placeholder="${it.secretsSet?.[f.key] ? '•••••••• (inchangé si vide)' : ''}"></label>`;
     if (f.type === 'color') return `<label>${esc(f.label)}<input type="color" name="${f.key}" value="${esc(v || '#6ee2ff')}"></label>`;
     return `<label>${esc(f.label)}${f.required ? ' *' : ''}<input name="${f.key}" value="${esc(v)}" placeholder="${esc(f.placeholder || '')}"></label>`;
@@ -4951,6 +5173,8 @@ function integrationForm(box, m, it) {
   const values = () => Object.fromEntries(def.fields.filter(f => !f.auto).map(f => [f.key, f.type === 'checkbox' ? form[f.key].checked : form[f.key].value]));
   box.onclick = async e => {
     if (e.target.closest('[data-back]')) return adminIntegrations(box, m);
+    const pb = e.target.closest('[data-fbx-pair]');
+    if (pb) return fbxPair(form, pb);
     if (e.target.closest('[data-test]')) {
       const msg = $('#testMsg', box);
       msg.className = 'test-msg'; msg.textContent = 'Test en cours…';
@@ -4972,6 +5196,33 @@ function integrationForm(box, m, it) {
       adminIntegrations(box, m);
     } catch (err) { const msg = $('#testMsg', box); msg.className = 'test-msg ko'; msg.textContent = '✗ ' + err.message; }
   };
+}
+
+// association Freebox : la demande s'affiche sur la Freebox, on attend la validation (2 min max)
+async function fbxPair(form, btn) {
+  const st = $('#fbxPairSt', form);
+  btn.disabled = true;
+  try {
+    const { pairId, model } = await api('/freebox/pair', { method: 'POST', body: { url: form.url.value } });
+    st.innerHTML = `<b>${symHtml('lucide:hand')} Accepte la demande « Mon dashboard » sur la ${esc(model)}</b>
+      <span class="small">Sur la façade de la Freebox, appuie sur la flèche droite ▶ pour autoriser. Tu as 2 minutes.</span><span class="fbx-wait"><i></i></span>`;
+    const t0 = Date.now();
+    for (;;) {
+      await new Promise(r => setTimeout(r, 2000));
+      const r = await api('/freebox/pair/' + pairId);
+      if (r.status === 'granted') {
+        form.appToken.value = r.appToken;
+        st.innerHTML = `<span class="fbx-ok">${symHtml('lucide:link')} Freebox associée ✓ Enregistrement…</span>`;
+        form.requestSubmit();
+        return;
+      }
+      if (r.status !== 'pending' || Date.now() - t0 > 125e3) {
+        st.innerHTML = `<span class="fbx-ko">✗ ${r.status === 'denied' ? 'Demande refusée sur la Freebox' : 'Pas de réponse de la Freebox à temps'}.</span> <span class="small muted">Réessaie ; vérifie que « Permettre les nouvelles demandes d'associations » est coché dans Freebox OS › Paramètres › Gestion des accès.</span>`;
+        break;
+      }
+    }
+  } catch (err) { st.innerHTML = `<span class="fbx-ko">✗ ${esc(err.message)}</span>`; }
+  btn.disabled = false;
 }
 
 function copyBlock(label, text) {

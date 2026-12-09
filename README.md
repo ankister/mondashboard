@@ -19,10 +19,10 @@ Machines, conteneurs Docker, médias, réseau, sauvegardes, domotique, actualit�
 
 ## ✨ Fonctionnalités
 
-- **24 widgets** : machines, bandeau de ressources, stockage en camemberts, Docker, Plex / Jellyfin, torrents, AdGuard Home, Nginx Proxy Manager, Uptime Kuma, sauvegardes, Home Assistant, lecteur RSS, explorateur de fichiers WebDAV, calendrier, météo, cours de bourse, recherche… ([liste complète](#-les-widgets))
+- **31 widgets** : machines, bandeau de ressources, stockage en camemberts, Docker, Plex / Jellyfin, torrents, AdGuard Home, Nginx Proxy Manager, Uptime Kuma, sauvegardes, Home Assistant, lecteur RSS, explorateur de fichiers WebDAV, calendrier, météo, cours de bourse, Freebox (appareils et IP locales, DNS, Wi-Fi, redirections), recherche… ([liste complète](#-les-widgets))
 - **Un agent léger** pour chaque machine Linux : CPU, RAM, GPU Nvidia, SMART réel, mises à jour apt / Unraid / images Docker, pilotage des conteneurs. Installation en une commande, depuis l'interface.
 - **Ou rien à installer** pour la machine qui fait tourner Mon dashboard : l'intégration « Cette machine » lit directement processeur, mémoire, températures et volumes ([détails](#cette-machine-sans-agent)).
-- **Pilotage** : démarrer / arrêter un conteneur, allumer une lumière, mettre AdGuard en pause, désactiver un hôte proxy, lancer une sauvegarde, ajouter un torrent.
+- **Pilotage** : démarrer / arrêter un conteneur, allumer une lumière, mettre AdGuard en pause, désactiver un hôte proxy, lancer une sauvegarde, ajouter un torrent, réveiller un PC (Wake-on-LAN), couper le Wi-Fi ou redémarrer la Freebox.
 - **Mise en page à la souris** : onglets avec icônes, grille de 12 colonnes, glisser-déposer, redimensionnement, hauteur automatique, widgets ancrés.
 - **Thèmes** : 10 thèmes sombres et clairs, mode automatique, couleur d'accent et CSS personnalisés, titre et favicon de la page au choix.
 - **Pensé pour le téléphone** : affichage en une colonne avec des widgets à hauteur automatique, en-tête compact, onglets en icônes, onglets et widgets masquables, largeur de bascule réglable, raison d'un service hors ligne en touchant sa pastille.
@@ -54,6 +54,12 @@ Tous les conteneurs de toutes les machines dans un seul tableau : filtre, tri, �
 AdGuard Home (requêtes, blocages, domaines bloqués, pause de la protection), Nginx Proxy Manager (hôtes, certificats qui expirent, erreurs nginx, activation en un clic), sauvegardes Backrest et rest-server, Uptime Kuma en version compacte.
 
 ![Onglet Réseau](docs/images/reseau.png)
+
+### Freebox
+
+Un widget complet à onglets (résumé, appareils, connexion, Wi-Fi, réseau local, redirections, appels) ou des widgets séparés : appareils du réseau avec leur IP locale, connexion Internet, Wi-Fi, DHCP et DNS, redirections de ports, boîtier (températures, firmware). Toutes les Freebox récentes : Ultra, Pop, Delta, Revolution, Mini 4K.
+
+![Widgets Freebox](docs/images/freebox.png)
 
 ### Maison
 
@@ -115,6 +121,9 @@ Barre de recherche avec DuckDuckGo, Google, Bing, Qwant, Ecosia, Brave, Startpag
 | **AdGuard Home (DNS)** | Requêtes, blocages, graphique, classements, pause / désactivation ; version compacte | AdGuard Home |
 | **Nginx Proxy Manager** | Hôtes proxy, redirections, flux, certificats, erreurs, activation ; liste défilante | Nginx Proxy Manager |
 | **Sauvegardes** | État, historique, volume protégé, retards, lancement manuel | Backrest, rest-server (restic) |
+| **Freebox (complet)** | Un seul widget à onglets : résumé, appareils, connexion, Wi-Fi, réseau local, redirections, appels | Freebox |
+| **Freebox : appareils** | Appareils connus avec IP locale, Wi-Fi ou Ethernet, signal, IP fixe ; filtres ; réveil (Wake-on-LAN) | Freebox |
+| **Freebox : connexion · Wi-Fi · réseau local · redirections · boîtier** | Débits et IP publique ; bandes, canaux et réseaux Wi-Fi (on/off) ; DHCP, DNS distribués, baux fixes ; redirections de ports (on/off) ; températures, ventilateur, firmware, redémarrage | Freebox |
 | **Home Assistant (entités)** | Entités pilotables en tuiles ou en liste | Home Assistant |
 | **Activité Plex / Jellyfin** | Lectures en cours, progression, transcodage | Plex, Jellyfin |
 | **Torrents** | Téléchargements, débits, pause / reprise ; sélection multiple (ou tous les torrents) pour mettre en pause, reprendre ou supprimer avec ou sans les fichiers ; ajout par lien magnet, fichier(s) .torrent ou glisser-déposer sur le widget | qBittorrent |
@@ -306,6 +315,7 @@ Tu préfères une stack (Dockhand, Compose Manager, Portainer…) ? Déplie « I
 | **Karakeep** | URL et une clé d'API (profil → Paramètres → Clés d'API) ; sert aussi au bouton « Lire plus tard » du lecteur RSS |
 | **Mastodon, Bluesky, Threads, X** | Pour partager les articles du lecteur RSS : jeton ou mot de passe d'application de ton compte |
 | **WebDAV (fichiers)** | Une intégration par machine : adresse WebDAV (racine affichée), utilisateur et mot de passe. Nextcloud : `https://cloud.exemple.fr/remote.php/dav/files/<utilisateur>` avec un mot de passe d'application. Ailleurs : un serveur WebDAV (rclone serve webdav, SFTPGo, nginx dav…) |
+| **Freebox** | Ultra, Pop, Delta, Revolution, Mini 4K. Dans Freebox OS › Paramètres › Gestion des accès, coche « Permettre les nouvelles demandes d'associations », puis clique **Associer la Freebox** et accepte sur la façade de la Freebox (voir ci-dessous) |
 | **Glances**, **Docker socket-proxy** | Alternatives à l'agent si tu les utilises déjà |
 | **Cette machine (sans agent)** | Rien à installer : processeur, mémoire, températures et volumes de la machine qui fait tourner Mon dashboard, lus directement (voir ci-dessous) |
 
@@ -329,6 +339,18 @@ L'intégration **Cette machine (sans agent)** lit le processeur, la mémoire et 
 ```
 
 Pas de SMART, de GPU, de conteneurs ni de mises à jour : pour ça, il faut l'agent. Le débit réseau n'est juste que si le conteneur est en `network_mode: host`.
+
+### Freebox
+
+Mon dashboard utilise l'API officielle de Freebox OS. L'association se fait une seule fois, **depuis le réseau local de la Freebox** :
+
+1. Dans Freebox OS (`http://mafreebox.freebox.fr`) › Paramètres › Gestion des accès, coche « Permettre les nouvelles demandes d'associations ».
+2. Dans Mon dashboard, ajoute l'intégration **Freebox** en gardant l'adresse `http://mafreebox.freebox.fr`, puis clique **Associer la Freebox**.
+3. Accepte la demande « Mon dashboard » sur la façade de la Freebox dans les 2 minutes. L'intégration s'enregistre toute seule.
+
+Lire les appareils, la connexion, le Wi-Fi et le DHCP ne demande rien de plus. Pour **couper le Wi-Fi, activer une redirection ou redémarrer**, ajoute le droit « Modification des réglages de la Freebox » à l'application « Mon dashboard » dans Gestion des accès › Applications ; l'onglet Appels demande « Accès au journal d'appels ». S'il manque un droit, le widget l'indique à l'endroit concerné.
+
+Plusieurs Freebox : une intégration par Freebox. Hors du réseau local, après l'association, tu peux utiliser l'adresse d'accès à distance de Freebox OS (`https://xxxx.fbxos.fr:port`).
 
 ---
 

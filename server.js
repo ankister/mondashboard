@@ -8,6 +8,7 @@ import { getIcon, clearIcons } from './lib/icons.js';
 import { pickVolumes } from './lib/storage.js';
 import { INTEGRATIONS, WIDGETS, publicMeta } from './lib/integrations/index.js';
 import { readFeed } from './lib/integrations/feeds.js';
+import { pairStart as fbxPairStart, pairStatus as fbxPairStatus } from './lib/integrations/freebox.js';
 import { weather, geocode } from './lib/weather.js';
 import { quote, searchSymbol } from './lib/finance.js';
 import { uptimeData, parseTarget } from './lib/uptime.js';
@@ -264,6 +265,14 @@ app.post('/api/integrations/test', requireAdmin, wrap(async req => {
   return { message: await INTEGRATIONS[t].test({ ...plain, ...decrypt(secret) }, existing) };
 }));
 
+// association Freebox : demande d'autorisation puis suivi (validation sur la Freebox)
+app.post('/api/freebox/pair', requireAdmin, wrap(async req => {
+  const url = String(req.body?.url || '').trim() || 'http://mafreebox.freebox.fr';
+  if (!/^https?:\/\/[^\s/]+(:\d+)?\/?$/i.test(url)) throw bad('Adresse de Freebox invalide (ex. http://mafreebox.freebox.fr)');
+  return fbxPairStart(url);
+}));
+app.get('/api/freebox/pair/:id', requireAdmin, wrap(req => fbxPairStatus(String(req.params.id))));
+
 app.get('/api/geocode', requireAdmin, wrap(req => geocode(String(req.query.q || ''))));
 // suggestions de la barre de recherche (réglages pris dans le widget, jamais dans la requête)
 app.get('/api/search/suggest', requireView, wrap(async req => {
@@ -375,8 +384,8 @@ async function widgetData(w) {
     default: {
       const kind = WIDGETS[w.type].kind;
       if (!w.integrations?.length) return { empty: true };
-      const { results, errors } = await fromIntegrations(w, kind);
-      if (kind === 'machine' || kind === 'torrents') return { ...(results[0] || {}), errors, offline: !results.length };
+      const { results, errors } = await fromIntegrations(kind === 'freebox' ? { ...w, config: { ...cfg, section: WIDGETS[w.type].section } } : w, kind);
+      if (kind === 'machine' || kind === 'torrents' || kind === 'freebox') return { ...(results[0] || {}), errors, offline: !results.length };
       if (kind === 'docker') return { containers: results.flatMap(r => r.containers), checks: results.flatMap(r => r.checks || []), errors };
       if (kind === 'media') return { sessions: results.flatMap(r => r.sessions), errors };
       if (kind === 'dns' || kind === 'proxy' || kind === 'kuma') return { servers: results, errors };
