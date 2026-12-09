@@ -32,7 +32,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .mono { font-family: ui-monospace, 'JetBrains Mono', monospace; font-size: 12.5px; }
 
 /* ---------- En-tête ---------- */
-.app { max-width: 1500px; margin: 0 auto; padding: 28px 28px 60px; }
+.app { max-width: 1500px; margin: 0 auto; padding: 28px 28px 10px; }
 header.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 26px; }
 .greet .date { color: var(--muted); font-size: 14px; letter-spacing: .3px; }
 .greet h1 { margin: 2px 0 0; font-size: 34px; font-weight: 600; letter-spacing: -.3px; }
@@ -101,7 +101,7 @@ nav.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin
 .skeleton { height: 60px; border-radius: 8px; background: linear-gradient(90deg, var(--bg2), var(--card-h), var(--bg2)); background-size: 200% 100%; animation: sk 1.4s infinite; }
 @keyframes sk { to { background-position: -200% 0; } }
 
-@media (max-width: 700px) { .app { padding: 18px 14px 40px; } .greet h1 { font-size: 26px; } }
+@media (max-width: 700px) { .app { padding: 18px 14px calc(10px + env(safe-area-inset-bottom)); } .greet h1 { font-size: 26px; } }
 
 /* ---------- Favoris ---------- */
 .bm-section + .bm-section { margin-top: 26px; }
@@ -1519,6 +1519,6 @@ header.top { align-items: center; flex-wrap: nowrap; gap: 12px; margin-bottom: 2
 .fbx-head .fbx-sub { margin: 0; }
 
 /* ---------- lien vers le dépôt GitHub (en bas à gauche, à la fin de la page) ---------- */
-.repo-link { display: inline-grid; place-items: center; width: 34px; height: 34px; margin: 24px 0 0 2px; border-radius: 50%; color: #fff; opacity: .85; transition: opacity .15s, transform .15s; }
+.repo-link { display: grid; place-items: center; width: 34px; height: 34px; margin: 24px 0 0 2px; border-radius: 50%; color: #fff; opacity: .85; transition: opacity .15s, transform .15s; }
 .th-light .repo-link { color: #000; }
 .repo-link:hover, .repo-link:focus-visible { opacity: 1; transform: scale(1.08); }
