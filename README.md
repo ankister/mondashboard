@@ -61,6 +61,20 @@ Un widget complet à onglets (résumé, appareils, connexion, Wi-Fi, réseau loc
 
 ![Widgets Freebox](docs/images/freebox.png)
 
+Les onglets du widget complet (chacun existe aussi en widget séparé) :
+
+| Appareils et IP locales | Wi-Fi |
+|---|---|
+| ![Appareils du réseau](docs/images/freebox-appareils.png) | ![Wi-Fi](docs/images/freebox-wifi.png)<br>![Connexion Internet](docs/images/freebox-connexion.png) |
+
+| Réseau local (DHCP, DNS) | Redirections de ports et appels |
+|---|---|
+| ![Réseau local](docs/images/freebox-reseau-local.png) | ![Redirections de ports](docs/images/freebox-redirections.png)<br>![Journal d'appels](docs/images/freebox-appels.png) |
+
+| Association en un clic | Sur téléphone |
+|---|---|
+| ![Association de la Freebox](docs/images/freebox-association.png) | <img src="docs/images/freebox-mobile.png" alt="Freebox sur téléphone" width="300"> |
+
 ### Maison
 
 Les entités Home Assistant en tuiles ou en liste : lumières avec variateur, prises, thermostat, volets, serrures, scènes, capteurs et personnes.
