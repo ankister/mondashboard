@@ -1517,3 +1517,8 @@ header.top { align-items: center; flex-wrap: nowrap; gap: 12px; margin-bottom: 2
 @media (max-width: 600px) { .fbx-rates { grid-template-columns: 1fr; } .fbx-kv { grid-template-columns: 1fr; gap: 1px; } .fbx-kv dd { margin-bottom: 5px; } }
 .fbx-nm { display: flex; align-items: center; min-width: 0; }
 .fbx-head .fbx-sub { margin: 0; }
+
+/* ---------- lien vers le dépôt GitHub (en bas à gauche, à la fin de la page) ---------- */
+.repo-link { display: inline-grid; place-items: center; width: 34px; height: 34px; margin: 24px 0 0 2px; border-radius: 50%; color: #fff; opacity: .85; transition: opacity .15s, transform .15s; }
+.th-light .repo-link { color: #000; }
+.repo-link:hover, .repo-link:focus-visible { opacity: 1; transform: scale(1.08); }
