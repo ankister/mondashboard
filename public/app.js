@@ -2540,25 +2540,28 @@ const RENDER = {
       const c = w.config || {};
       const cats = c.categories || [];
       if (!cats.length) return `<div class="empty">Aucun favori.${canEdit() ? ' Configure ce widget pour en ajouter.' : ''}</div>`;
+      const links = cat => (bmAlpha(w) ? [...cat.links].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base', numeric: true })) : cat.links);
       const dot = l => (c.showStatus !== false && !l.noPing ? `<span class="dot" data-link="${l.id}"></span>` : '');
       const catName = cat => (c.showCats === false ? '' : `<div class="bm-cat">${esc(cat.name)}</div>`);
+      const nodrag = S.edit ? ' draggable="false"' : '';
       if (c.style === 'liste') {
         return `<div class="bm-cols">${cats.map(cat => `
-          <div>${catName(cat)}
-          ${cat.links.map(l => `<a class="bm-link" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener" title="${esc(l.url)}">
+          <div data-bmcat="${cat.id}">${catName(cat)}
+          ${links(cat).map(l => `<a class="bm-link" data-tile="${l.id}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener" title="${esc(l.url)}"${nodrag}>
             ${iconHtml(l.icon, l.name, l.url)}<span class="app-name">${esc(l.name)}</span>${dot(l)}</a>`).join('')}
           </div>`).join('')}</div>`;
       }
       return cats.map(cat => `
         <div class="bm-section">${catName(cat)}
-        <div class="apps">${cat.links.map(l => `
-          <a class="app-tile" data-tile="${l.id}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener" title="${esc(l.url)}">
+        <div class="apps" data-bmcat="${cat.id}">${links(cat).map(l => `
+          <a class="app-tile" data-tile="${l.id}" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener" title="${esc(l.url)}"${nodrag}>
             <div class="app-ico">${iconHtml(l.icon, l.name, l.url)}</div>
             <div class="app-txt"><div class="app-name">${esc(l.name)}</div>
             <div class="app-url">${esc(l.desc || l.url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</div></div>
             ${dot(l)}
           </a>`).join('')}</div></div>`).join('');
     },
+    bind: bmBindDrag,
     dyn(data, w, el) {
       for (const [id, s] of Object.entries(data.status || {})) {
         const d = $(`[data-link="${id}"]`, el);
@@ -4645,6 +4648,88 @@ Object.assign(RENDER, {
   freebox: fbxRender('all'), fbxdevices: fbxRender('devices'), fbxconn: fbxRender('conn'), fbxwifi: fbxRender('wifi'),
   fbxnet: fbxRender('net'), fbxports: fbxRender('ports'), fbxsystem: fbxRender('system')
 });
+
+// ---------- favoris : déplacer un lien par appui long (mode modification) ----------
+const bmAlpha = w => /^Alphab/.test(w.config?.order || '');
+function bmBindDrag(w, el) {
+  let timer = null, start = null, drag = null, suppressClick = false;
+  const cancelWait = () => { clearTimeout(timer); timer = null; };
+  const tileAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('[data-tile]');
+  const zoneAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('[data-bmcat]');
+
+  const begin = (tile, e) => {
+    if (bmAlpha(w)) { toast('Liens classés par ordre alphabétique : choisis « Personnalisé » dans les réglages du widget pour les déplacer'); return; }
+    const r = tile.getBoundingClientRect();
+    const ghost = tile.cloneNode(true);
+    ghost.classList.add('bm-ghost');
+    Object.assign(ghost.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
+    document.body.appendChild(ghost);
+    tile.classList.add('bm-placeholder');
+    el.classList.add('bm-dragging');
+    drag = { tile, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, before: tile.parentNode.children };
+    navigator.vibrate?.(25);
+  };
+  const move = e => {
+    const { tile, ghost } = drag;
+    ghost.style.left = e.clientX - drag.dx + 'px';
+    ghost.style.top = e.clientY - drag.dy + 'px';
+    const over = tileAt(e.clientX, e.clientY);
+    if (over && over !== tile && el.contains(over)) {
+      const r = over.getBoundingClientRect();
+      const list = over.classList.contains('bm-link');
+      const after = list ? e.clientY > r.top + r.height / 2 : (e.clientY > r.bottom - r.height * 0.25 ? true : e.clientY < r.top + r.height * 0.25 ? false : e.clientX > r.left + r.width / 2);
+      over.parentNode.insertBefore(tile, after ? over.nextSibling : over);
+    } else if (!over) {
+      const zone = zoneAt(e.clientX, e.clientY);
+      if (zone && el.contains(zone) && !zone.contains(tile)) zone.appendChild(tile);
+    }
+    // défilement automatique près des bords de l'écran
+    const edge = 60;
+    if (e.clientY < edge) window.scrollBy(0, -12); else if (e.clientY > innerHeight - edge) window.scrollBy(0, 12);
+  };
+  const finish = () => {
+    const { tile, ghost } = drag;
+    ghost.remove();
+    tile.classList.remove('bm-placeholder');
+    el.classList.remove('bm-dragging');
+    drag = null;
+    suppressClick = true; setTimeout(() => { suppressClick = false; }, 400);
+    // nouvel ordre lu dans la page
+    const all = new Map((w.config.categories || []).flatMap(c => c.links).map(l => [l.id, l]));
+    const before = JSON.stringify(w.config.categories.map(c => c.links.map(l => l.id)));
+    for (const cat of w.config.categories) {
+      const zone = $(`[data-bmcat="${cat.id}"]`, el);
+      if (zone) cat.links = $$('[data-tile]', zone).map(t => all.get(t.dataset.tile)).filter(Boolean);
+    }
+    if (JSON.stringify(w.config.categories.map(c => c.links.map(l => l.id))) !== before) {
+      savePages(false);
+      fitWidget(w.id);
+    }
+  };
+
+  el.addEventListener('pointerdown', e => {
+    if (!S.edit || e.button > 0) return;
+    const tile = e.target.closest('[data-tile]');
+    if (!tile || !el.contains(tile)) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    cancelWait();
+    timer = setTimeout(() => { timer = null; begin(tile, e); if (drag) try { el.setPointerCapture(start.id); } catch { /* pointeur déjà relâché */ } }, 380);
+  });
+  el.addEventListener('pointermove', e => {
+    if (drag) { e.preventDefault(); move(e); return; }
+    if (timer && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) cancelWait(); // l'utilisateur fait défiler
+  });
+  const up = () => { cancelWait(); if (drag) finish(); };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  // empêche le défilement tactile pendant le déplacement
+  el.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+  // en mode modification : pas de menu contextuel sur appui long, et pas d'ouverture du lien juste après un déplacement
+  el.addEventListener('contextmenu', e => { if (S.edit && e.target.closest('[data-tile]')) e.preventDefault(); });
+  el.addEventListener('click', e => {
+    if ((suppressClick || drag || S.edit) && e.target.closest('[data-tile]')) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}
 
 function symHtml(v) {
   const m = /^lucide:([a-z0-9-]{1,60})$/.exec(v || '');
