@@ -208,7 +208,7 @@ details.upd ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12.5p
 .modal-h h2 { margin: 0; font-size: 18px; }
 .modal-b { padding: 18px 20px; }
 .modal-f { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); }
-.form { display: grid; gap: 13px; }
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; }
 .form label { display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
 .form label.chk { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
 .form input:not([type=checkbox]):not([type=color]), .form select, .form textarea {
@@ -216,7 +216,7 @@ details.upd ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12.5p
 }
 .form input:focus, .form select:focus, .form textarea:focus { border-color: var(--accent); }
 .form textarea { min-height: 80px; resize: vertical; }
-.form .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .help { font-size: 12.5px; color: var(--muted); background: var(--bg); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 0 8px 8px 0; }
 .type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
 .type-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; cursor: pointer; text-align: left; }
@@ -231,10 +231,13 @@ details.upd ul { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12.5p
 .cat-box { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
 .cat-box .cat-h { display: flex; gap: 8px; margin-bottom: 8px; }
 .cat-box .cat-h input { flex: 1; font-weight: 600; }
-.link-row { display: grid; grid-template-columns: 30px 1.1fr 2fr 1fr 1fr auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.link-row { display: grid; grid-template-columns: 30px minmax(0, 1.1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; align-items: center; }
 .ico-prev { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; }
 .ico-prev img, .ico-prev .letter { width: 24px; height: 24px; font-size: 12px; border-radius: 6px; object-fit: contain; }
-.link-row input { padding: 6px 8px !important; font-size: 13px; }
+.link-row input { padding: 6px 8px !important; font-size: 13px; min-width: 0; }
+/* les champs ne doivent jamais élargir une modale (polices plus larges selon le système) */
+.modal .form input:not([type=checkbox]):not([type=color]), .modal .form select, .modal .form textarea { min-width: 0; max-width: 100%; }
+.form .row2 > *, .form .row3 > * { min-width: 0; }
 .geo-res { display: grid; gap: 4px; }
 .geo-res button { text-align: left; }
 .int-pick { display: grid; gap: 6px; }
@@ -400,7 +403,7 @@ details.store summary { color: var(--muted); }
 }
 @media (max-width: 759px) {
   .form .row2 { grid-template-columns: 1fr; }
-  .form .row2 .row2 { grid-template-columns: 1fr 1fr; }
+  .form .row2 .row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .form input, .form select, .form textarea { min-width: 0; max-width: 100%; }
 }
 
