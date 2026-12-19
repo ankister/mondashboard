@@ -1820,6 +1820,8 @@ function fmShell(w) {
         <span class="fm-sep"></span>
         ${dual ? `<button type="button" class="btn sm" data-fop="copy">${fmLic('copy')}<span class="lbl"> Copier</span><span class="fm-dir"></span></button>
         <button type="button" class="btn sm" data-fop="move">${fmLic('folder-input')}<span class="lbl"> Déplacer</span><span class="fm-dir"></span></button>` : ''}
+        <button type="button" class="btn sm" data-fop="cut" title="Couper (Ctrl+X) : la sélection sera déplacée là où tu colleras">${fmLic('scissors')}<span class="lbl"> Couper</span></button>
+        <button type="button" class="btn sm" data-fop="paste">${fmLic('clipboard-paste')}<span class="lbl"> Coller</span><span class="fm-clipn"></span></button>
         <button type="button" class="btn sm" data-fop="rename" title="Renommer (F2)">${fmLic('pencil')}<span class="lbl"> Renommer</span></button>
         <button type="button" class="btn sm" data-fop="download" title="Télécharger">${fmLic('download')}<span class="lbl"> Télécharger</span></button>
         <button type="button" class="btn sm danger" data-fop="delete" title="Supprimer (Suppr)">${fmLic('trash-2')}<span class="lbl"> Supprimer</span></button>
@@ -1865,7 +1867,8 @@ function fmPaintPane(w, el, i) {
   if (p.err) list.innerHTML = `<div class="fm-msg"><span class="e">⚠</span>${esc(p.err)}<button type="button" class="btn sm" data-fop="refresh">Réessayer</button></div>`;
   else if (!p.items) list.innerHTML = '<div class="fm-msg"><span class="spin"></span>Chargement…</div>';
   else {
-    const rows = p.view.map((it, k) => `<div class="fm-row ${p.sel.has(it.name) ? 'sel' : ''} ${it.dir ? 'is-dir' : ''}" data-k="${k}" draggable="true" title="${esc(it.name)}">
+    const clip = st.clip?.op === 'cut' && st.clip.src === p.src && st.clip.dir === p.path ? new Set(st.clip.items.map(x => x.name)) : null;
+    const rows = p.view.map((it, k) => `<div class="fm-row ${p.sel.has(it.name) ? 'sel' : ''} ${it.dir ? 'is-dir' : ''} ${clip?.has(it.name) ? 'cut' : ''}" data-k="${k}" draggable="true" title="${esc(it.name)}">
         <span class="fm-ck"><input type="checkbox" tabindex="-1" ${p.sel.has(it.name) ? 'checked' : ''}></span>
         <span class="fm-nm">${fmIcon(it)}<span>${esc(it.name)}</span></span>
         <span class="fm-sz">${it.dir ? (it.size != null ? fmtBytes(it.size) : '') : fmtBytes(it.size)}</span>
@@ -1910,6 +1913,16 @@ function fmPaintBar(w, el) {
   dis('rename', !ok || chosen.length !== 1);
   dis('delete', !ok || !chosen.length);
   dis('download', !ok || !chosen.some(x => !x.dir));
+  dis('cut', !ok || !chosen.length);
+  const pb = $('[data-fop="paste"]', el);
+  if (pb) {
+    const c = st.clip;
+    const here = c && c.src === p.src && c.dir === p.path;
+    pb.disabled = !ok || !c || here;
+    $('.fm-clipn', pb).textContent = c ? ` (${c.items.length})` : '';
+    pb.title = !c ? 'Coller (Ctrl+V) : coupe ou copie d\'abord des éléments (Ctrl+X ou Ctrl+C)'
+      : `Coller ici (Ctrl+V) ${c.items.length} élément${c.items.length > 1 ? 's' : ''} ${c.op === 'cut' ? 'coupé' : 'copié'}${c.items.length > 1 ? 's' : ''} depuis ${fmName(st, c.src)} : ${c.dir}${here ? ' — ouvre un autre dossier pour coller' : ''}`;
+  }
   const target = `${fmName(st, o.src)} : ${o.path}`;
   for (const op of ['copy', 'move']) {
     const b = $(`[data-fop="${op}"]`, el);
@@ -2045,7 +2058,14 @@ async function fmTransfer(w, el, op, items, fromI) {
   const a = st.panes[fromI], b = st.panes[1 - fromI];
   items ??= fmChosen(a);
   if (!items.length || st.busy || !b.items) return;
-  const body = { op, from: { src: a.src, dir: a.path }, to: { src: b.src, dir: b.path }, items: items.map(x => ({ name: x.name, dir: x.dir, size: x.size })) };
+  await fmRun(w, el, op, { src: a.src, dir: a.path }, items, 1 - fromI);
+  if (op === 'move') a.sel = new Set();
+}
+// copie ou déplacement de « items » depuis from (machine + dossier) vers le dossier ouvert dans la colonne « toI »
+async function fmRun(w, el, op, from, items, toI) {
+  const st = fmState(w), b = st.panes[toI];
+  const body = { op, from, to: { src: b.src, dir: b.path }, items: items.map(x => ({ name: x.name, dir: x.dir, size: x.size })) };
+  let ok = false;
   const verb = op === 'move' ? 'Déplacement' : 'Copie';
   st.busy = true; fmPaintBar(w, el);
   try {
@@ -2065,11 +2085,30 @@ async function fmTransfer(w, el, op, items, fromI) {
     if (j.errors.length) toast(`${verb} : ${j.errors.map(e => `${e.name} — ${e.error}`).join(' · ')}`, true);
     else toast(`${verb} terminé${op === 'copy' ? 'e' : ''} (${items.length} élément${items.length > 1 ? 's' : ''})`);
     b.sel = new Set(items.map(x => x.name));
+    ok = true;
   } catch (e) { toast(e.message, true); }
   st.busy = false;
   fmJob(el, '');
-  if (op === 'move') a.sel = new Set();
   await Promise.all([fmLoad(w, el, 0), fmDual(w) ? fmLoad(w, el, 1) : null]);
+  return ok;
+}
+
+// presse-papiers : couper (Ctrl+X) ou copier (Ctrl+C), puis coller (Ctrl+V) dans n'importe quel dossier, sur n'importe quelle machine
+function fmClip(w, el, op) {
+  const st = fmState(w), p = st.panes[st.active];
+  const items = fmChosen(p);
+  if (!items.length) return;
+  st.clip = { op, src: p.src, dir: p.path, items: items.map(x => ({ name: x.name, dir: x.dir, size: x.size })) };
+  toast(`${items.length} élément${items.length > 1 ? 's' : ''} ${op === 'cut' ? 'coupé' : 'copié'}${items.length > 1 ? 's' : ''} : ouvre le dossier de destination puis « Coller » (Ctrl+V)`);
+  for (let i = 0; i < (fmDual(w) ? 2 : 1); i++) fmPaintPane(w, el, i);
+}
+async function fmPaste(w, el) {
+  const st = fmState(w), c = st.clip, p = st.panes[st.active];
+  if (!c || st.busy || !p.items) return;
+  if (c.src === p.src && c.dir === p.path) { toast('Ces éléments sont déjà dans ce dossier : ouvre un autre dossier pour coller', true); return; }
+  const done = await fmRun(w, el, c.op === 'cut' ? 'move' : 'copy', { src: c.src, dir: c.dir }, c.items, st.active);
+  // après « couper », les éléments ne sont plus à l'endroit d'origine : le presse-papiers est vidé
+  if (done && c.op === 'cut' && st.clip === c) { st.clip = null; for (let i = 0; i < (fmDual(w) ? 2 : 1); i++) fmPaintPane(w, el, i); }
 }
 
 // envoi de fichiers depuis l'ordinateur (barre de progression réelle)
@@ -2202,6 +2241,8 @@ function fmBind(w, el) {
       else if (o === 'rename') fmRename(w, el);
       else if (o === 'delete') fmDelete(w, el);
       else if (o === 'download') fmDownload(w);
+      else if (o === 'cut') fmClip(w, el, 'cut');
+      else if (o === 'paste') fmPaste(w, el);
       else fmTransfer(w, el, o);
       return;
     }
@@ -2239,6 +2280,9 @@ function fmBind(w, el) {
     else if (k === 'Enter' && p.view[cur]) { e.preventDefault(); fmOpen(w, el, i, p.view[cur]); }
     else if (k === 'Backspace') { e.preventDefault(); if (p.path !== '/') fmCd(w, el, i, fmParent(p.path)); }
     else if (k === 'Tab' && fmDual(w) && !e.shiftKey && !e.ctrlKey) { e.preventDefault(); fmActivate(w, el, 1 - i); $(`.fm-pane[data-pane="${1 - i}"] .fm-list`, el)?.focus(); }
+    else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'x') { e.preventDefault(); if (p.sel.size) fmClip(w, el, 'cut'); }
+    else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'c') { e.preventDefault(); if (p.sel.size) fmClip(w, el, 'copy'); }
+    else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'v') { e.preventDefault(); if (!$('[data-fop=paste]', el).disabled) fmPaste(w, el); }
     else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'a') { e.preventDefault(); p.sel = new Set(p.view.map(x => x.name)); fmPaintSel(w, el, i); }
     else if (k === 'Delete' && !$('[data-fop=delete]', el).disabled) { e.preventDefault(); fmDelete(w, el); }
     else if (k === 'F2' && !$('[data-fop=rename]', el).disabled) { e.preventDefault(); fmRename(w, el); }
@@ -2246,6 +2290,7 @@ function fmBind(w, el) {
     else if (k === 'F6' && fmDual(w)) { e.preventDefault(); if (!$('[data-fop=move]', el).disabled) fmTransfer(w, el, 'move'); }
     else if (k === 'F7') { e.preventDefault(); fmMkdir(w, el); }
     else if (k === 'Escape' && p.sel.size) { p.sel = new Set(); fmPaintSel(w, el, i); }
+    else if (k === 'Escape' && st.clip) { st.clip = null; for (let n = 0; n < (fmDual(w) ? 2 : 1); n++) fmPaintPane(w, el, n); toast('Presse-papiers vidé'); }
   });
   // glisser-déposer : d'une colonne à l'autre (copie ; Maj = déplacement) ou depuis l'ordinateur (envoi)
   el.addEventListener('dragstart', e => {
